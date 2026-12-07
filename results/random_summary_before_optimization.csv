@@ -1,0 +1,2 @@
+agent,episodes,completed_laps,valid_laps,valid_lap_rate,mean_valid_lap_time,best_valid_lap_time,off_track_rate,crash_rate,timeout_rate,mean_off_track_events,mean_track_completion,mean_reward,mean_simulation_time_seconds,mean_execution_time_seconds,total_execution_time_seconds
+Random baseline,30,0,0,0.0,,,0.3,0.2,0.8,0.3,0.11448763250883393,-39.23161719670182,57.711333333333336,31.272731049995247,938.1819314998575
