@@ -1,6 +1,7 @@
 import argparse
 import time
 from statistics import mean
+from config import TRACK_SEED
 
 from config import (
     EVALUATION_EPISODES,
@@ -18,7 +19,8 @@ def evaluate(
     agent,
     episodes=EVALUATION_EPISODES,
     max_episode_steps=MAX_EPISODE_STEPS,
-    results_path=None
+    results_path=None,
+    track_seed=TRACK_SEED
 ):
     """Evaluate an agent without updating its parameters."""
 
@@ -26,12 +28,17 @@ def evaluate(
         raise ValueError("episodes must be positive")
 
     env = RacingEnv(
-        max_episode_steps=max_episode_steps
+        max_episode_steps=max_episode_steps,
+        track_seed=track_seed
     )
 
     results = []
 
     try:
+        bind = getattr(agent, "bind_environment", None)
+
+        if callable(bind):
+            bind(env)
 
         for episode in range(1, episodes + 1):
 
@@ -63,6 +70,7 @@ def evaluate(
             execution_time = time.perf_counter() - episode_start
             result = {
                 "episode": episode,
+                "track_seed": info["track_seed"],
                 "episode_steps": info["steps"],
                 "elapsed_time": info["elapsed_time"],
                 "execution_time_seconds": execution_time,

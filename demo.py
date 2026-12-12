@@ -1,23 +1,50 @@
+import math
+import os
+
+os.environ["PYGAME_HIDE_SUPPORT_PROMPT"] = "1"
+import argparse
 import pygame
 
-from config import ACTION_NAMES
+from config import ACTION_NAMES, TRACK_SEED
 from environment.racing_env import RacingEnv
 from environment.renderer import TrackRenderer
+from agents.waypoint_baseline import WaypointBaseline
 
 
 def main():
 
-    env = RacingEnv()
+    parser = argparse.ArgumentParser(description="Autonomous Racing Demonstration")
+
+    parser.add_argument("--agent", choices=["manual", "waypoint"], default="manual")
+
+    parser.add_argument("--seed", type=int, default=TRACK_SEED)
+
+    args = parser.parse_args()
+
+    env = RacingEnv(track_seed=args.seed)
+
+    agent = None
+
+    if args.agent == "waypoint":
+        agent = WaypointBaseline()
+        agent.bind_environment(env)
+
     renderer = None
 
     try:
         state, info = env.reset()
 
         renderer = TrackRenderer(env)
+        pygame.display.set_caption(
+            f"Autonomous Track Racing | "
+            f"{args.agent.upper()} | "
+            f"Track {args.seed}"
+        )
 
         running = True
         episode_finished = False
         action = 0
+        action_name = "No action"
 
         while running:
 
@@ -41,25 +68,61 @@ def main():
 
             if not episode_finished:
 
-                keys = pygame.key.get_pressed()
+                if agent is not None:
 
-                action = 0
+                    # Autonomous driving
+                    action = agent.select_action(state, epsilon=0.0)
 
-                if keys[pygame.K_DOWN]:
-                    action = 4
+                else:
 
-                elif keys[pygame.K_LEFT]:
-                    action = 2
+                    # Manual driving
+                    keys = pygame.key.get_pressed()
 
-                elif keys[pygame.K_RIGHT]:
-                    action = 1
+                    action = 0
 
-                elif keys[pygame.K_UP]:
-                    action = 3
+                    if keys[pygame.K_DOWN]:
+                        action = 4
 
-                state, reward, terminated, truncated, info = (
-                    env.step(action)
-                )
+                    elif keys[pygame.K_LEFT]:
+                        action = 2
+
+                    elif keys[pygame.K_RIGHT]:
+                        action = 1
+
+                    elif keys[pygame.K_UP]:
+                        action = 3
+
+                        # Speed before executing the action
+                velocity = env.unwrapped.car.hull.linearVelocity
+                previous_speed = math.hypot(velocity[0], velocity[1])
+
+                # Execute action
+                state, reward, terminated, truncated, info = env.step(action)
+
+                # Speed after executing the action
+                velocity = env.unwrapped.car.hull.linearVelocity
+                current_speed = math.hypot(velocity[0], velocity[1])
+
+                speed_change = current_speed - previous_speed
+
+                # Default action label
+                action_name = ACTION_NAMES[action]
+
+                # Improve displayed action
+                if action == 4:
+                    action_name = "Brake"
+
+                elif action == 0 and speed_change < -0.01:
+                    action_name = "Decelerate"
+
+                elif action == 1 and speed_change < -0.01:
+                    action_name = "Steer right / Decel"
+
+                elif action == 2 and speed_change < -0.01:
+                    action_name = "Steer left / Decel"
+
+                elif action == 3 and speed_change < -0.01:
+                    action_name = "Throttle / Decel"
 
                 episode_finished = terminated or truncated
 
@@ -78,7 +141,7 @@ def main():
                 steps=info.get("steps", 0),
                 state=state,
                 info=info,
-                action_name=ACTION_NAMES[action]
+                action_name=action_name,
             )
 
     finally:

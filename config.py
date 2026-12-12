@@ -1,3 +1,6 @@
+import os
+
+os.environ["PYGAME_HIDE_SUPPORT_PROMPT"] = "1"
 # Environment settings
 ENV_NAME = "CarRacing-v3"
 TRACK_SEED = 42
@@ -10,13 +13,13 @@ ACTION_NAMES = {
     1: "Steer right",
     2: "Steer left",
     3: "Accelerate",
-    4: "Brake"
+    4: "Brake",
 }
 
 # Visualization settings
-# Visualization settings
 WINDOW_WIDTH = 1920
 WINDOW_HEIGHT = 1080
+
 # Adaptive camera settings
 AUTO_ZOOM = True
 CAMERA_MARGIN = 30
@@ -27,11 +30,18 @@ SIMULATION_FPS = 50
 # Demonstration playback
 FPS = 50
 
+# Camera framing
 TRACK_PADDING = 18
 ZOOM_MULTIPLIER = 1.01
 
+# Visual-only scaling (does NOT change physics)
 ROAD_VISUAL_SCALE = 1.10
 CAR_VISUAL_SCALE = 1.45
+
+# Finish-line geometry
+FINISH_LINE_ROWS = 2
+FINISH_LINE_COLUMNS = 8
+FINISH_LINE_WIDTH_SCALE = 1.10
 
 # Smaller padding = more zoomed in
 TRACK_PADDING = 18
@@ -49,7 +59,7 @@ STATE_FEATURE_NAMES = (
     "heading_error",
     "track_offset",
     "upcoming_curvature",
-    "boundary_proximity"
+    "boundary_proximity",
 )
 
 STATE_SIZE = 5
@@ -76,7 +86,7 @@ EVALUATION_SEED = 456
 EVALUATION_EPSILON = 0.0
 
 # Training configuration
-TRAINING_STEPS = 100_000
+TRAINING_STEPS = 1_000_000
 TRAINING_SEED = 123
 
 # Exploration configuration

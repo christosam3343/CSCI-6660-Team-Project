@@ -8,11 +8,12 @@ import numpy as np
 from config import (
     TRAINING_STEPS,
     TRAINING_SEED,
+    TRACK_SEED,
     EPSILON_START,
     EPSILON_END,
     EPSILON_DECAY_FRACTION,
     MAX_EPISODE_STEPS,
-    NUM_ACTIONS
+    NUM_ACTIONS,
 )
 
 from environment.racing_env import RacingEnv
@@ -21,17 +22,11 @@ from environment.racing_env import RacingEnv
 def get_epsilon(step, total_steps):
     """Calculate exploration probability."""
 
-    decay_steps = max(
-        1,
-        int(total_steps * EPSILON_DECAY_FRACTION)
-    )
+    decay_steps = max(1, int(total_steps * EPSILON_DECAY_FRACTION))
 
     progress = min(step / decay_steps, 1.0)
 
-    return (
-        EPSILON_START
-        + (EPSILON_END - EPSILON_START) * progress
-    )
+    return EPSILON_START + (EPSILON_END - EPSILON_START) * progress
 
 
 def save_results(results, filepath):
@@ -39,21 +34,11 @@ def save_results(results, filepath):
 
     filepath = Path(filepath)
 
-    filepath.parent.mkdir(
-        parents=True,
-        exist_ok=True
-    )
+    filepath.parent.mkdir(parents=True, exist_ok=True)
 
-    with filepath.open(
-        "w",
-        newline="",
-        encoding="utf-8"
-    ) as file:
+    with filepath.open("w", newline="", encoding="utf-8") as file:
 
-        writer = csv.DictWriter(
-            file,
-            fieldnames=results[0].keys()
-        )
+        writer = csv.DictWriter(file, fieldnames=results[0].keys())
 
         writer.writeheader()
         writer.writerows(results)
@@ -63,16 +48,14 @@ def train(
     agent,
     total_steps=TRAINING_STEPS,
     max_episode_steps=MAX_EPISODE_STEPS,
-    results_path=None
+    results_path=None,
 ):
     """Shared training loop for either learning agent."""
 
     if total_steps <= 0:
         raise ValueError("total_steps must be positive")
 
-    env = RacingEnv(
-        max_episode_steps=max_episode_steps
-    )
+    env = RacingEnv(track_seed=TRACK_SEED, max_episode_steps=max_episode_steps)
 
     results = []
     global_step = 0
@@ -91,40 +74,18 @@ def train(
             terminated = False
             truncated = False
 
-            while (
-                not terminated
-                and not truncated
-                and global_step < total_steps
-            ):
+            while not terminated and not truncated and global_step < total_steps:
 
-                epsilon = get_epsilon(
-                    global_step,
-                    total_steps
-                )
+                epsilon = get_epsilon(global_step, total_steps)
 
                 # Select an action
-                action = agent.select_action(
-                    state,
-                    epsilon
-                )
+                action = agent.select_action(state, epsilon)
 
                 # Execute the action
-                (
-                    next_state,
-                    reward,
-                    terminated,
-                    truncated,
-                    info
-                ) = env.step(action)
+                next_state, reward, terminated, truncated, info = env.step(action)
 
                 # Update the learning agent
-                agent.update(
-                    state,
-                    action,
-                    reward,
-                    next_state,
-                    terminated
-                )
+                agent.update(state, action, reward, next_state, terminated)
 
                 state = next_state
                 global_step += 1
@@ -143,12 +104,8 @@ def train(
                 "off_track_steps": info["off_track_steps"],
                 "crashed": info["crashed"],
                 "timed_out": info["timed_out"],
-                "episode_complete": bool(
-                    terminated or truncated
-                ),
-                "training_time_seconds": (
-                    time.perf_counter() - start_time
-                )
+                "episode_complete": bool(terminated or truncated),
+                "training_time_seconds": (time.perf_counter() - start_time),
             }
 
             results.append(result)
@@ -180,14 +137,7 @@ class RandomTestAgent:
     def select_action(self, state, epsilon=0.0):
         return int(self.rng.integers(NUM_ACTIONS))
 
-    def update(
-        self,
-        state,
-        action,
-        reward,
-        next_state,
-        terminated
-    ):
+    def update(self, state, action, reward, next_state, terminated):
         # No learning in the random test agent.
         pass
 
@@ -196,29 +146,15 @@ if __name__ == "__main__":
 
     parser = argparse.ArgumentParser()
 
-    parser.add_argument(
-        "--smoke-test",
-        action="store_true"
-    )
+    parser.add_argument("--smoke-test", action="store_true")
 
-    parser.add_argument(
-        "--steps",
-        type=int,
-        default=1000
-    )
+    parser.add_argument("--steps", type=int, default=1000)
 
     args = parser.parse_args()
 
     if not args.smoke_test:
-        parser.error(
-            "Use --smoke-test until the learning "
-            "agents are implemented."
-        )
+        parser.error("Use --smoke-test until the learning " "agents are implemented.")
 
     agent = RandomTestAgent()
 
-    train(
-        agent,
-        total_steps=args.steps,
-        results_path="results/random_smoke_test.csv"
-    )
+    train(agent, total_steps=args.steps, results_path="results/random_smoke_test.csv")
