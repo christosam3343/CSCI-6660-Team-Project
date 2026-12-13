@@ -1,0 +1,73 @@
+{
+    "algorithm": "Tabular Q-Learning",
+    "experiment_name": "q_learning_compact_pilot",
+    "training_steps": 100000,
+    "track_seed": 42,
+    "training_seed": 123,
+    "learning_rate": 0.1,
+    "discount_factor": 0.99,
+    "epsilon_start": 1.0,
+    "epsilon_end": 0.05,
+    "epsilon_decay_fraction": 0.8,
+    "max_episode_steps": 3000,
+    "discretization": "compact",
+    "agent_class": "CompactQLearningAgent",
+    "state_bin_edges": [
+        [
+            0.005,
+            0.1,
+            0.25,
+            0.4
+        ],
+        [
+            -0.35,
+            -0.12,
+            -0.025,
+            0.025,
+            0.12,
+            0.35
+        ],
+        [
+            -0.6,
+            -0.2,
+            0.2,
+            0.6
+        ],
+        [
+            -0.25,
+            -0.05,
+            0.05,
+            0.25
+        ],
+        [
+            0.2,
+            0.6
+        ]
+    ],
+    "state_bin_counts": [
+        5,
+        7,
+        5,
+        5,
+        3
+    ],
+    "q_table_shape": [
+        5,
+        7,
+        5,
+        5,
+        3,
+        5
+    ],
+    "total_q_values": 13125,
+    "nonzero_q_values": 962,
+    "training_duration_seconds": 87.26525550000952,
+    "git_commit": "4b3602fedf0aba73748950d88170f5645382cfe9",
+    "git_dirty": true,
+    "python_version": "3.13.14",
+    "numpy_version": "2.5.5",
+    "gymnasium_version": "1.2.3",
+    "pygame_version": "2.6.1",
+    "model_path": "models\\q_learning_compact_pilot.npz",
+    "results_path": "results\\q_learning_compact_pilot_training.csv"
+}

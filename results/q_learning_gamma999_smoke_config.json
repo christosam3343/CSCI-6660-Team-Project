@@ -1,0 +1,79 @@
+{
+    "algorithm": "Tabular Q-Learning",
+    "experiment_name": "q_learning_gamma999_smoke",
+    "training_steps": 1000,
+    "track_seed": 42,
+    "training_seed": 123,
+    "learning_rate": 0.1,
+    "discount_factor": 0.999,
+    "epsilon_start": 1.0,
+    "epsilon_end": 0.05,
+    "epsilon_decay_fraction": 0.8,
+    "max_episode_steps": 3000,
+    "state_bin_edges": [
+        [
+            0.05,
+            0.15,
+            0.25,
+            0.35,
+            0.5
+        ],
+        [
+            -0.2,
+            -0.1,
+            -0.04,
+            -0.015,
+            0.015,
+            0.04,
+            0.1,
+            0.2
+        ],
+        [
+            -0.75,
+            -0.4,
+            -0.15,
+            0.15,
+            0.4,
+            0.75
+        ],
+        [
+            -0.4,
+            -0.15,
+            -0.04,
+            0.04,
+            0.15,
+            0.4
+        ],
+        [
+            0.15,
+            0.4,
+            0.75
+        ]
+    ],
+    "state_bin_counts": [
+        6,
+        9,
+        7,
+        7,
+        4
+    ],
+    "q_table_shape": [
+        6,
+        9,
+        7,
+        7,
+        4,
+        5
+    ],
+    "total_q_values": 52920,
+    "nonzero_q_values": 34,
+    "training_duration_seconds": 0.9088471999857575,
+    "git_commit": "4b3602fedf0aba73748950d88170f5645382cfe9",
+    "git_dirty": true,
+    "python_version": "3.13.14",
+    "numpy_version": "2.5.5",
+    "gymnasium_version": "1.2.3",
+    "pygame_version": "2.6.1",
+    "model_path": "models\\q_learning_gamma999_smoke.npz",
+    "results_path": "results\\q_learning_gamma999_smoke_training.csv"
+}

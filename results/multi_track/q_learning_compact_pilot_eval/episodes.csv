@@ -1,0 +1,11 @@
+episode,track_seed,episode_steps,elapsed_time,execution_time_seconds,total_reward,track_completion,lap_finished,valid_lap,lap_time,off_track_events,off_track_steps,crashed,timed_out,agent
+1,42,715,14.3,0.7268885999801569,-7.032579505300279,0.12014134275618374,False,False,,1,7,True,False,q_learning_compact_pilot_eval
+2,42,715,14.3,0.8130703000060748,-7.032579505300279,0.12014134275618374,False,False,,1,7,True,False,q_learning_compact_pilot_eval
+3,42,715,14.3,0.620304899988696,-7.032579505300279,0.12014134275618374,False,False,,1,7,True,False,q_learning_compact_pilot_eval
+4,42,715,14.3,0.6122026999946684,-7.032579505300279,0.12014134275618374,False,False,,1,7,True,False,q_learning_compact_pilot_eval
+5,42,715,14.3,0.5873500000161584,-7.032579505300279,0.12014134275618374,False,False,,1,7,True,False,q_learning_compact_pilot_eval
+6,42,715,14.3,0.5377966999949422,-7.032579505300279,0.12014134275618374,False,False,,1,7,True,False,q_learning_compact_pilot_eval
+7,42,715,14.3,0.5578680000035092,-7.032579505300279,0.12014134275618374,False,False,,1,7,True,False,q_learning_compact_pilot_eval
+8,42,715,14.3,0.5797034999995958,-7.032579505300279,0.12014134275618374,False,False,,1,7,True,False,q_learning_compact_pilot_eval
+9,42,715,14.3,0.5441598999896087,-7.032579505300279,0.12014134275618374,False,False,,1,7,True,False,q_learning_compact_pilot_eval
+10,42,715,14.3,0.5316870999813545,-7.032579505300279,0.12014134275618374,False,False,,1,7,True,False,q_learning_compact_pilot_eval

@@ -9,23 +9,48 @@ from config import ACTION_NAMES, TRACK_SEED
 from environment.racing_env import RacingEnv
 from environment.renderer import TrackRenderer
 from agents.waypoint_baseline import WaypointBaseline
+from agents.q_learning import QLearningAgent
+from pathlib import Path
 
 
 def main():
 
     parser = argparse.ArgumentParser(description="Autonomous Racing Demonstration")
 
-    parser.add_argument("--agent", choices=["manual", "waypoint"], default="manual")
+    parser.add_argument(
+        "--agent", choices=["manual", "waypoint", "q_learning"], default="manual"
+    )
 
     parser.add_argument("--seed", type=int, default=TRACK_SEED)
 
-    args = parser.parse_args()
+    parser.add_argument(
+        "--model", type=str, default=None, help="Path to a trained Q-Learning model"
+    )
 
-    env = RacingEnv(track_seed=args.seed)
+    args = parser.parse_args()
 
     agent = None
 
+    # Load the trained Q-Learning model
+    if args.agent == "q_learning":
+
+        if args.model is None:
+            parser.error("Q-Learning requires --model")
+
+        if not Path(args.model).is_file():
+            parser.error(f"Model file not found: {args.model}")
+
+        agent = QLearningAgent()
+        agent.load(args.model)
+
+        print("Loaded Q-Learning model:", args.model)
+
+    # Initialize the racing environment
+    env = RacingEnv(track_seed=args.seed)
+
+    # Initialize the waypoint controller
     if args.agent == "waypoint":
+
         agent = WaypointBaseline()
         agent.bind_environment(env)
 
