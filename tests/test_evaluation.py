@@ -1,5 +1,7 @@
+import numpy as np
 import pytest
 
+from agents.q_learning import DynamicsQLearningAgent
 from evaluate import evaluate, summarize_results
 from train import RandomTestAgent
 
@@ -412,3 +414,209 @@ def test_evaluation_suite_automatic_repeat(tmp_path):
     assert rows[0]["policy_decisions"] == 3
 
     assert len(summaries) == 2
+
+
+class RecordingDynamicsEvaluationAgent(DynamicsQLearningAgent):
+    """Record transformed observations during frozen evaluation."""
+
+    def __init__(self, action_repeat=1):
+
+        super().__init__(action_repeat=action_repeat)
+
+        self.transformations = []
+        self.decisions = []
+        self.epsilons = []
+
+    def transform_state(self, state, previous_state=None):
+
+        transformed = super().transform_state(state, previous_state)
+
+        self.transformations.append(
+            {
+                "raw": state.copy(),
+                "previous": (None if previous_state is None else previous_state.copy()),
+                "transformed": transformed.copy(),
+            }
+        )
+
+        return transformed
+
+    def select_action(self, state, epsilon=0.0):
+
+        self.decisions.append(state.copy())
+        self.epsilons.append(epsilon)
+
+        # Deterministic acceleration for observation tests
+        return 3
+
+    def update(self, *args, **kwargs):
+
+        raise AssertionError("Evaluation must not perform learning updates")
+
+    def update_block(self, *args, **kwargs):
+
+        raise AssertionError("Evaluation must not perform block learning updates")
+
+
+def test_evaluation_transforms_dynamics_observations():
+
+    agent = RecordingDynamicsEvaluationAgent()
+
+    results = evaluate(
+        agent,
+        episodes=1,
+        max_episode_steps=10,
+        track_seed=42,
+    )
+
+    assert len(results) == 1
+    assert results[0]["episode_steps"] == 10
+
+    # One reset plus ten physics observations
+    assert len(agent.transformations) == 11
+
+    assert len(agent.decisions) == 10
+
+    assert agent.transformations[0]["previous"] is None
+    assert agent.decisions[0][4] == 0.0
+
+    assert set(agent.epsilons) == {0.0}
+
+    for i in range(10):
+
+        current = agent.transformations[i]
+        following = agent.transformations[i + 1]
+
+        np.testing.assert_array_equal(following["previous"], current["raw"])
+
+        expected_delta = float(following["raw"][2]) - float(current["raw"][2])
+
+        assert following["transformed"][4] == pytest.approx(expected_delta)
+
+        np.testing.assert_array_equal(agent.decisions[i], current["transformed"])
+
+
+def test_evaluation_resets_dynamics_history():
+
+    agent = RecordingDynamicsEvaluationAgent()
+
+    results = evaluate(
+        agent,
+        episodes=3,
+        max_episode_steps=5,
+        track_seed=42,
+    )
+
+    resets = [record for record in agent.transformations if record["previous"] is None]
+
+    assert len(results) == 3
+    assert len(resets) == 3
+
+    assert len(agent.transformations) == 18
+    assert len(agent.decisions) == 15
+
+    for record in resets:
+
+        assert record["transformed"][4] == 0.0
+
+    for index in (0, 5, 10):
+
+        assert agent.decisions[index][4] == 0.0
+
+
+def test_evaluation_dynamics_consecutive_physics_steps():
+
+    agent = RecordingDynamicsEvaluationAgent(action_repeat=5)
+
+    results = evaluate(
+        agent,
+        episodes=1,
+        max_episode_steps=12,
+        track_seed=42,
+    )
+
+    assert results[0]["episode_steps"] == 12
+    assert results[0]["action_repeat"] == 5
+    assert results[0]["policy_decisions"] == 3
+
+    assert len(agent.transformations) == 13
+    assert len(agent.decisions) == 3
+
+    for i in range(1, 13):
+
+        current = agent.transformations[i]
+        previous = agent.transformations[i - 1]
+
+        np.testing.assert_array_equal(current["previous"], previous["raw"])
+
+    for decision, index in enumerate((0, 5, 10)):
+
+        np.testing.assert_array_equal(
+            agent.decisions[decision], agent.transformations[index]["transformed"]
+        )
+
+
+def test_evaluation_dynamics_preserves_q_table():
+
+    agent = DynamicsQLearningAgent()
+
+    # Make acceleration the unique greedy action.
+    agent.q_table[..., 3] = 1.0
+
+    original_table = agent.q_table.copy()
+
+    results = evaluate(
+        agent,
+        episodes=2,
+        max_episode_steps=10,
+        track_seed=42,
+    )
+
+    assert len(results) == 2
+
+    assert all(row["episode_steps"] == 10 for row in results)
+
+    np.testing.assert_array_equal(agent.q_table, original_table)
+
+
+def test_evaluation_rejects_invalid_transform_method():
+
+    agent = RandomTestAgent()
+
+    agent.transform_state = 123
+
+    with pytest.raises(TypeError, match="transform_state"):
+
+        evaluate(
+            agent,
+            episodes=1,
+            max_episode_steps=5,
+            track_seed=42,
+        )
+
+
+def test_evaluation_suite_dynamics_integration(tmp_path):
+
+    from evaluate_suite import evaluate_suite
+
+    agent = RecordingDynamicsEvaluationAgent()
+
+    rows, summaries = evaluate_suite(
+        agent_factory=lambda: agent,
+        agent_name="dynamics_evaluation_test",
+        output_dir=tmp_path,
+        seeds=[42],
+        episodes_per_track=2,
+        max_episode_steps=5,
+    )
+
+    assert len(rows) == 2
+    assert len(summaries) == 2
+
+    assert len(agent.decisions) == 10
+    assert len(agent.transformations) == 12
+
+    assert set(agent.epsilons) == {0.0}
+
+    assert agent.decisions[0][4] == 0.0
+    assert agent.decisions[5][4] == 0.0

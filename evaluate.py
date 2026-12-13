@@ -58,6 +58,13 @@ def evaluate(
             "the agent's trained action_repeat"
         )
 
+    # Optional agent-specific observation transformation
+    transform_state = getattr(agent, "transform_state", None)
+
+    if transform_state is not None and not callable(transform_state):
+
+        raise TypeError("Agent transform_state must be callable")
+
     env = RacingEnv(max_episode_steps=max_episode_steps, track_seed=track_seed)
 
     results = []
@@ -72,7 +79,17 @@ def evaluate(
 
             episode_start = time.perf_counter()
 
-            state, info = env.reset()
+            # Preserve the original environment observation
+            raw_state, info = env.reset()
+
+            # Initialize agent-specific features at episode reset
+            if transform_state is not None:
+
+                state = transform_state(raw_state)
+
+            else:
+
+                state = raw_state
 
             terminated = False
             truncated = False
@@ -88,12 +105,24 @@ def evaluate(
                 for _ in range(action_repeat):
 
                     (
-                        state,
+                        next_raw_state,
                         reward,
                         terminated,
                         truncated,
                         info,
                     ) = env.step(action)
+
+                    # Transform consecutive raw physics observations
+                    if transform_state is not None:
+
+                        state = transform_state(next_raw_state, raw_state)
+
+                    else:
+
+                        state = next_raw_state
+
+                    # Preserve raw history for the next physics step
+                    raw_state = next_raw_state
 
                     # Stop immediately at an episode boundary
                     if terminated or truncated:

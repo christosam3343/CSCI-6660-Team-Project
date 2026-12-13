@@ -9,7 +9,11 @@ from config import ACTION_NAMES, TRACK_SEED
 from environment.racing_env import RacingEnv
 from environment.renderer import TrackRenderer
 from agents.waypoint_baseline import WaypointBaseline
-from agents.q_learning import QLearningAgent
+from agents.q_learning import (
+    QLearningAgent,
+    CompactQLearningAgent,
+    DynamicsQLearningAgent,
+)
 from pathlib import Path
 
 
@@ -27,6 +31,13 @@ def main():
         "--model", type=str, default=None, help="Path to a trained Q-Learning model"
     )
 
+    parser.add_argument(
+        "--discretization",
+        choices=["original", "compact", "dynamics"],
+        default="original",
+        help="State representation used by the trained Q-Learning model",
+    )
+
     args = parser.parse_args()
 
     agent = None
@@ -40,10 +51,31 @@ def main():
         if not Path(args.model).is_file():
             parser.error(f"Model file not found: {args.model}")
 
-        agent = QLearningAgent()
-        agent.load(args.model)
+        # Select the trained state representation
+        agent_classes = {
+            "original": QLearningAgent,
+            "compact": CompactQLearningAgent,
+            "dynamics": DynamicsQLearningAgent,
+        }
+
+        agent_class = agent_classes[args.discretization]
+
+        agent = agent_class()
+
+        # Validate and restore the trained model
+        try:
+
+            agent.load(args.model)
+
+        except ValueError as error:
+
+            parser.error(
+                f"Unable to load {args.discretization} " f"Q-Learning model: {error}"
+            )
 
         print("Loaded Q-Learning model:", args.model)
+        print("Discretization:", args.discretization)
+        print("Action repeat:", agent.action_repeat)
 
     # Initialize the racing environment
     env = RacingEnv(track_seed=args.seed)
@@ -56,8 +88,28 @@ def main():
 
     renderer = None
 
+    renderer = None
+
     try:
-        state, info = env.reset()
+
+        # Optional agent-specific observation transformation
+        transform_state = getattr(agent, "transform_state", None)
+
+        if transform_state is not None and not callable(transform_state):
+
+            raise TypeError("Agent transform_state must be callable")
+
+        # Preserve original observations for visual telemetry
+        raw_state, info = env.reset()
+
+        # Initialize the agent's decision state
+        if transform_state is not None:
+
+            state = transform_state(raw_state)
+
+        else:
+
+            state = raw_state
 
         renderer = TrackRenderer(env)
         pygame.display.set_caption(
@@ -84,9 +136,21 @@ def main():
                         running = False
 
                     elif event.key == pygame.K_r:
-                        state, info = env.reset()
+
+                        # Reset the environment and movement history
+                        raw_state, info = env.reset()
+
+                        if transform_state is not None:
+
+                            state = transform_state(raw_state)
+
+                        else:
+
+                            state = raw_state
+
                         episode_finished = False
                         action = 0
+                        action_name = "No action"
 
             if not running:
                 break
@@ -126,8 +190,27 @@ def main():
                 velocity = env.unwrapped.car.hull.linearVelocity
                 previous_speed = math.hypot(velocity[0], velocity[1])
 
-                # Execute action
-                state, reward, terminated, truncated, info = env.step(action)
+                # Execute one physics step
+                (
+                    next_raw_state,
+                    reward,
+                    terminated,
+                    truncated,
+                    info,
+                ) = env.step(action)
+
+                # Transform consecutive raw physics observations
+                if transform_state is not None:
+
+                    state = transform_state(next_raw_state, raw_state)
+
+                else:
+
+                    state = next_raw_state
+
+                # Preserve original observation for telemetry
+                # and the following physics step
+                raw_state = next_raw_state
 
                 # Speed after executing the action
                 velocity = env.unwrapped.car.hull.linearVelocity
@@ -169,7 +252,7 @@ def main():
 
             renderer.render(
                 steps=info.get("steps", 0),
-                state=state,
+                state=raw_state,
                 info=info,
                 action_name=action_name,
             )

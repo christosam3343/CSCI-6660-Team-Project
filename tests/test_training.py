@@ -1,8 +1,11 @@
 import csv
+
+import numpy as np
 import pytest
 
 from config import EPSILON_START, EPSILON_END
 from train import get_epsilon, train, RandomTestAgent
+from agents.q_learning import DynamicsQLearningAgent
 
 
 def test_epsilon_start():
@@ -218,3 +221,185 @@ def test_training_action_repeat_mismatch(
     with pytest.raises(ValueError, match="does not match"):
 
         train(agent, total_steps=10, action_repeat=training_repeat)
+
+
+class RecordingDynamicsAgent(DynamicsQLearningAgent):
+    """Record transformed observations during training."""
+
+    def __init__(self, action_repeat=1):
+
+        super().__init__(action_repeat=action_repeat)
+
+        self.transformations = []
+        self.decisions = []
+        self.transitions = []
+
+    def transform_state(self, state, previous_state=None):
+
+        transformed = super().transform_state(state, previous_state)
+
+        self.transformations.append(
+            {
+                "raw": state.copy(),
+                "previous": (None if previous_state is None else previous_state.copy()),
+                "transformed": transformed.copy(),
+            }
+        )
+
+        return transformed
+
+    def select_action(self, state, epsilon=0.0):
+
+        self.decisions.append(state.copy())
+
+        # Deterministic acceleration for observation tests
+        return 3
+
+    def update(self, state, action, reward, next_state, terminated):
+
+        self.transitions.append((state.copy(), next_state.copy()))
+
+    def update_block(
+        self,
+        state,
+        action,
+        rewards,
+        next_state,
+        terminated,
+    ):
+
+        self.transitions.append((state.copy(), next_state.copy()))
+
+
+def test_training_transforms_dynamics_observations():
+
+    agent = RecordingDynamicsAgent()
+
+    train(agent, total_steps=10, max_episode_steps=100)
+
+    # One reset plus ten physics observations
+    assert len(agent.transformations) == 11
+
+    assert len(agent.decisions) == 10
+    assert len(agent.transitions) == 10
+
+    assert agent.transformations[0]["previous"] is None
+    assert agent.decisions[0][4] == 0.0
+
+    for i in range(10):
+
+        current = agent.transformations[i]
+        following = agent.transformations[i + 1]
+
+        np.testing.assert_array_equal(following["previous"], current["raw"])
+
+        expected_delta = float(following["raw"][2]) - float(current["raw"][2])
+
+        assert following["transformed"][4] == pytest.approx(expected_delta)
+
+        np.testing.assert_array_equal(agent.decisions[i], current["transformed"])
+
+        state, next_state = agent.transitions[i]
+
+        np.testing.assert_array_equal(state, current["transformed"])
+
+        np.testing.assert_array_equal(next_state, following["transformed"])
+
+
+def test_training_resets_dynamics_history():
+
+    agent = RecordingDynamicsAgent()
+
+    train(agent, total_steps=9, max_episode_steps=3)
+
+    resets = [record for record in agent.transformations if record["previous"] is None]
+
+    assert len(resets) == 3
+
+    assert len(agent.transformations) == 12
+
+    for record in resets:
+
+        assert record["transformed"][4] == 0.0
+
+    for index in (0, 3, 6):
+
+        assert agent.decisions[index][4] == 0.0
+
+
+def test_dynamics_history_uses_consecutive_physics_steps():
+
+    agent = RecordingDynamicsAgent(action_repeat=5)
+
+    train(agent, total_steps=12, max_episode_steps=100, action_repeat=5)
+
+    assert len(agent.transformations) == 13
+    assert len(agent.decisions) == 3
+    assert len(agent.transitions) == 3
+
+    for i in range(1, 13):
+
+        current = agent.transformations[i]
+        previous = agent.transformations[i - 1]
+
+        np.testing.assert_array_equal(current["previous"], previous["raw"])
+
+    expected_boundaries = [
+        (0, 5),
+        (5, 10),
+        (10, 12),
+    ]
+
+    for transition, boundaries in zip(agent.transitions, expected_boundaries):
+
+        state, next_state = transition
+        start, end = boundaries
+
+        np.testing.assert_array_equal(
+            state, agent.transformations[start]["transformed"]
+        )
+
+        np.testing.assert_array_equal(
+            next_state, agent.transformations[end]["transformed"]
+        )
+
+
+def test_dynamics_training_preserves_raw_shaping_observations(
+    monkeypatch,
+):
+
+    observations = []
+
+    class RecordingShaper:
+
+        def reset(self):
+            pass
+
+        def adjustment(self, state):
+
+            observations.append(state.copy())
+
+            return 0.0
+
+    monkeypatch.setattr("train.RewardShaper", RecordingShaper)
+
+    agent = RecordingDynamicsAgent()
+
+    train(agent, total_steps=10, max_episode_steps=100, reward_shaping=True)
+
+    assert len(observations) == 10
+
+    for i, observation in enumerate(observations):
+
+        np.testing.assert_array_equal(observation, agent.transformations[i + 1]["raw"])
+
+
+def test_training_rejects_invalid_transform_method():
+
+    agent = RandomTestAgent()
+
+    agent.transform_state = 123
+
+    with pytest.raises(TypeError, match="transform_state"):
+
+        train(agent, total_steps=5)

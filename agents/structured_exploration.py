@@ -15,6 +15,10 @@ class StructuredExploration:
         self.block_steps = block_steps
         self.max_episode_steps = max_episode_steps
 
+        # Preserve optional observation preprocessing
+        # provided by the underlying learning agent.
+        self.transform_state = getattr(agent, "transform_state", None)
+
         self._remaining = 0
         self._action = None
         self._episode_steps = 0

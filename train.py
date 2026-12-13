@@ -81,6 +81,13 @@ def train(
 
         raise ValueError("Agent action_repeat does not match training action_repeat")
 
+    # Optional agent-specific observation transformation
+    transform_state = getattr(agent, "transform_state", None)
+
+    if transform_state is not None and not callable(transform_state):
+
+        raise TypeError("Agent transform_state must be callable")
+
     env = RacingEnv(track_seed=TRACK_SEED, max_episode_steps=max_episode_steps)
 
     shaper = RewardShaper() if reward_shaping else None
@@ -97,7 +104,17 @@ def train(
 
             episode += 1
 
-            state, info = env.reset()
+            # Preserve the original environment observation
+            raw_state, info = env.reset()
+
+            # Initialize agent-specific features at episode reset
+            if transform_state is not None:
+
+                state = transform_state(raw_state)
+
+            else:
+
+                state = raw_state
 
             if shaper is not None:
                 shaper.reset()
@@ -125,14 +142,32 @@ def train(
                 for _ in range(block_steps):
 
                     # Execute one physics step
-                    next_state, reward, terminated, truncated, info = env.step(action)
+                    (
+                        next_raw_state,
+                        reward,
+                        terminated,
+                        truncated,
+                        info,
+                    ) = env.step(action)
 
-                    # Calculate training-only reward adjustment
+                    # Transform consecutive raw physics observations
+                    if transform_state is not None:
+
+                        next_state = transform_state(next_raw_state, raw_state)
+
+                    else:
+
+                        next_state = next_raw_state
+
+                    # Preserve raw history for the next physics step
+                    raw_state = next_raw_state
+
+                    # Reward shaping always uses original features
                     shaping_adjustment = 0.0
 
                     if shaper is not None:
 
-                        shaping_adjustment = shaper.adjustment(next_state)
+                        shaping_adjustment = shaper.adjustment(next_raw_state)
 
                     training_reward = reward + shaping_adjustment
 

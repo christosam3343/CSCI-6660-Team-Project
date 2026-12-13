@@ -10,6 +10,7 @@ from config import (
 )
 
 from agents.base_agent import BaseAgent
+from agents.dynamics_features import build_dynamics_state
 
 # State discretization boundaries
 STATE_BIN_EDGES = (
@@ -27,6 +28,17 @@ STATE_BIN_EDGES = (
 
 # Number of discrete bins per feature
 STATE_BIN_COUNTS = tuple(len(edges) + 1 for edges in STATE_BIN_EDGES)
+
+# Dynamics-aware discretization.
+# Preserve the original first four feature boundaries.
+# Replace boundary proximity with signed offset change.
+DYNAMICS_OFFSET_THRESHOLD = 0.001
+
+DYNAMICS_BIN_EDGES = STATE_BIN_EDGES[:4] + (
+    (-DYNAMICS_OFFSET_THRESHOLD, DYNAMICS_OFFSET_THRESHOLD),
+)
+
+DYNAMICS_BIN_COUNTS = tuple(len(edges) + 1 for edges in DYNAMICS_BIN_EDGES)
 
 # Compact discretization for improved sample efficiency
 COMPACT_BIN_EDGES = (
@@ -289,3 +301,16 @@ class CompactQLearningAgent(QLearningAgent):
 
     bin_edges = COMPACT_BIN_EDGES
     bin_counts = COMPACT_BIN_COUNTS
+
+
+class DynamicsQLearningAgent(QLearningAgent):
+    """Tabular Q-learning with signed lateral movement."""
+
+    bin_edges = DYNAMICS_BIN_EDGES
+    bin_counts = DYNAMICS_BIN_COUNTS
+
+    @staticmethod
+    def transform_state(state, previous_state=None):
+        """Transform consecutive raw environment observations."""
+
+        return build_dynamics_state(state, previous_state)

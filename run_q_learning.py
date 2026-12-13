@@ -17,6 +17,8 @@ import numpy as np
 from agents.q_learning import (
     QLearningAgent,
     CompactQLearningAgent,
+    DynamicsQLearningAgent,
+    DYNAMICS_OFFSET_THRESHOLD,
 )
 
 from config import (
@@ -48,7 +50,10 @@ def main():
     parser.add_argument("--discount-factor", type=float, default=DISCOUNT_FACTOR)
 
     parser.add_argument(
-        "--discretization", choices=["original", "compact"], default="original"
+        "--discretization",
+        choices=["original", "compact", "dynamics"],
+        default="original",
+        help="State representation used by the Q-Learning agent",
     )
 
     parser.add_argument("--name", type=str, default="q_learning_final")
@@ -117,12 +122,16 @@ def main():
                 "Choose a different experiment name."
             )
 
-    # Initialize a fresh Q-Learning agent
-    if args.discretization == "compact":
-        agent_class = CompactQLearningAgent
-    else:
-        agent_class = QLearningAgent
+    # Select the requested state representation
+    agent_classes = {
+        "original": QLearningAgent,
+        "compact": CompactQLearningAgent,
+        "dynamics": DynamicsQLearningAgent,
+    }
 
+    agent_class = agent_classes[args.discretization]
+
+    # Initialize a fresh Q-Learning agent
     agent = agent_class(
         learning_rate=args.learning_rate,
         discount_factor=args.discount_factor,
@@ -152,6 +161,18 @@ def main():
     print("Learning rate:", args.learning_rate)
     print("Discount factor:", args.discount_factor)
     print("Discretization:", args.discretization)
+    print("Agent class:", agent.__class__.__name__)
+
+    if args.discretization == "dynamics":
+
+        print("Fifth feature: Signed track-offset change")
+        print("Movement threshold:", DYNAMICS_OFFSET_THRESHOLD)
+        print("Movement interval: One physics step")
+
+    else:
+
+        print("Fifth feature: Boundary proximity")
+
     print("Exploration block:", args.exploration_block)
     print("Action repeat:", args.action_repeat)
     print("Reward shaping:", args.reward_shaping)
@@ -214,6 +235,29 @@ def main():
         "max_episode_steps": MAX_EPISODE_STEPS,
         "discretization": args.discretization,
         "agent_class": agent.__class__.__name__,
+        "state_features": [
+            "speed",
+            "heading_error",
+            "track_offset",
+            "upcoming_curvature",
+            (
+                "signed_offset_change"
+                if args.discretization == "dynamics"
+                else "boundary_proximity"
+            ),
+        ],
+        "dynamics_enabled": args.discretization == "dynamics",
+        "dynamics_config": (
+            {
+                "representation_version": 1,
+                "movement_threshold": DYNAMICS_OFFSET_THRESHOLD,
+                "movement_interval_physics_steps": 1,
+                "initial_offset_change": 0.0,
+                "movement_formula": ("current_track_offset - previous_track_offset"),
+            }
+            if args.discretization == "dynamics"
+            else None
+        ),
         "state_bin_edges": agent.bin_edges,
         "state_bin_counts": agent.bin_counts,
         "q_table_shape": agent.q_table.shape,
