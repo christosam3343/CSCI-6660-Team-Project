@@ -53,13 +53,36 @@ def train(
     max_episode_steps=MAX_EPISODE_STEPS,
     results_path=None,
     reward_shaping=False,
+    action_repeat=1,
 ):
     """Shared training loop for either learning agent."""
-
     if total_steps <= 0:
         raise ValueError("total_steps must be positive")
 
+    # Validate the action repetition interval
+    if (
+        isinstance(action_repeat, bool)
+        or not isinstance(action_repeat, (int, np.integer))
+        or action_repeat < 1
+    ):
+        raise ValueError("action_repeat must be a positive integer")
+
+    action_repeat = int(action_repeat)
+
+    # Repeated actions require duration-aware learning
+    if action_repeat > 1 and not callable(getattr(agent, "update_block", None)):
+
+        raise ValueError("Action repetition requires an agent with update_block()")
+
+    # Verify agreement with the agent's decision interval
+    configured_repeat = getattr(agent, "action_repeat", None)
+
+    if configured_repeat is not None and configured_repeat != action_repeat:
+
+        raise ValueError("Agent action_repeat does not match training action_repeat")
+
     env = RacingEnv(track_seed=TRACK_SEED, max_episode_steps=max_episode_steps)
+
     shaper = RewardShaper() if reward_shaping else None
 
     results = []
@@ -87,32 +110,62 @@ def train(
 
             while not terminated and not truncated and global_step < total_steps:
 
+                # Exploration remains based on environment interactions
                 epsilon = get_epsilon(global_step, total_steps)
 
-                # Select an action
+                # Select one action for the decision interval
                 action = agent.select_action(state, epsilon)
 
-                # Execute the action
-                next_state, reward, terminated, truncated, info = env.step(action)
+                # Store rewards from the executed physics steps
+                block_rewards = []
 
-                # Calculate training-only reward adjustment
-                shaping_adjustment = 0.0
+                # Never exceed the remaining interaction budget
+                block_steps = min(action_repeat, total_steps - global_step)
 
-                if shaper is not None:
+                for _ in range(block_steps):
 
-                    shaping_adjustment = shaper.adjustment(next_state)
+                    # Execute one physics step
+                    next_state, reward, terminated, truncated, info = env.step(action)
 
-                training_reward = reward + shaping_adjustment
+                    # Calculate training-only reward adjustment
+                    shaping_adjustment = 0.0
 
-                # Record both reward components
-                training_total_reward += training_reward
-                shaping_total += shaping_adjustment
+                    if shaper is not None:
 
-                # Update the learning agent
-                agent.update(state, action, training_reward, next_state, terminated)
+                        shaping_adjustment = shaper.adjustment(next_state)
 
+                    training_reward = reward + shaping_adjustment
+
+                    # Preserve every individual reward
+                    block_rewards.append(training_reward)
+
+                    # Record undiscounted episode statistics
+                    training_total_reward += training_reward
+                    shaping_total += shaping_adjustment
+
+                    # Count every environment interaction
+                    global_step += 1
+
+                    # Stop immediately at the episode boundary
+                    if terminated or truncated:
+                        break
+
+                # Standard one-step learning
+                if action_repeat == 1:
+
+                    agent.update(
+                        state, action, block_rewards[0], next_state, terminated
+                    )
+
+                # Duration-aware Q-Learning
+                else:
+
+                    agent.update_block(
+                        state, action, block_rewards, next_state, terminated
+                    )
+
+                # Advance to the next decision state
                 state = next_state
-                global_step += 1
 
             # Record episode statistics
             result = {

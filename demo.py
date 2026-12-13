@@ -95,8 +95,13 @@ def main():
 
                 if agent is not None:
 
-                    # Autonomous driving
-                    action = agent.select_action(state, epsilon=0.0)
+                    # Restore the agent's decision interval
+                    action_repeat = getattr(agent, "action_repeat", 1)
+
+                    # Select a new action at decision boundaries
+                    if info["steps"] % action_repeat == 0:
+
+                        action = agent.select_action(state, epsilon=0.0)
 
                 else:
 

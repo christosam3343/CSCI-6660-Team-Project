@@ -78,15 +78,33 @@ class QLearningAgent(BaseAgent):
         learning_rate=LEARNING_RATE,
         discount_factor=DISCOUNT_FACTOR,
         seed=TRAINING_SEED,
+        action_repeat=1,
     ):
         self.learning_rate = learning_rate
         self.discount_factor = discount_factor
+
+        # Number of physics steps per policy decision
+        self.action_repeat = self.validate_action_repeat(action_repeat)
 
         # Reproducible random number generator
         self.rng = np.random.default_rng(seed)
 
         # Initialize the multidimensional Q-table
         self.q_table = np.zeros(self.bin_counts + (NUM_ACTIONS,), dtype=np.float64)
+
+    @staticmethod
+    def validate_action_repeat(action_repeat):
+        """Validate the number of physics steps per decision."""
+
+        if (
+            isinstance(action_repeat, bool)
+            or not isinstance(action_repeat, (int, np.integer))
+            or action_repeat < 1
+        ):
+
+            raise ValueError("action_repeat must be a positive integer")
+
+        return int(action_repeat)
 
     def select_action(self, state, epsilon=0.0):
         """Select an action using an epsilon-greedy policy."""
@@ -115,43 +133,76 @@ class QLearningAgent(BaseAgent):
         return int(self.rng.choice(best_actions))
 
     def update(self, state, action, reward, next_state, terminated):
-        """Update the Q-table using the Q-Learning equation."""
+        """Perform a standard one-step Q-Learning update."""
 
-        # Validate action
+        self.update_block(
+            state=state,
+            action=action,
+            rewards=(reward,),
+            next_state=next_state,
+            terminated=terminated,
+        )
+
+    def update_block(
+        self,
+        state,
+        action,
+        rewards,
+        next_state,
+        terminated,
+    ):
+        """Update Q-values after one or more physics steps."""
+
+        # Validate the selected action
         if not isinstance(action, (int, np.integer)):
             raise ValueError("Action must be an integer")
 
         if not 0 <= action < NUM_ACTIONS:
             raise ValueError("Invalid action")
 
-        # Validate reward
-        if not np.isfinite(reward):
-            raise ValueError("Reward must be finite")
+        # Require at least one executed physics step
+        if len(rewards) == 0:
+            raise ValueError("At least one reward is required")
 
-        # Discretize the current state
+        # Accumulate discounted rewards
+        discounted_reward = 0.0
+        discount = 1.0
+
+        for reward in rewards:
+
+            if not np.isfinite(reward):
+                raise ValueError("Reward must be finite")
+
+            discounted_reward += discount * reward
+
+            discount *= self.discount_factor
+
+        # Discretize the state where the action was selected
         discrete_state = discretize_state(state, self.bin_edges)
 
-        # Construct the state-action index
         state_action = discrete_state + (int(action),)
 
-        # Retrieve the current Q-value
         current_q = self.q_table[state_action]
 
-        # Calculate the target
+        # Terminal transitions have no future value
         if terminated:
-            target_q = reward
+
+            target_q = discounted_reward
 
         else:
+
             discrete_next_state = discretize_state(next_state, self.bin_edges)
 
             max_next_q = np.max(self.q_table[discrete_next_state])
 
-            target_q = reward + self.discount_factor * max_next_q
+            # discount now equals gamma raised to the
+            # actual number of executed physics steps
+            target_q = discounted_reward + discount * max_next_q
 
-        # Calculate temporal difference error
+        # Temporal difference error
         td_error = target_q - current_q
 
-        # Update the selected Q-value
+        # Update only the selected state-action pair
         self.q_table[state_action] = current_q + self.learning_rate * td_error
 
     def save(self, filepath):
@@ -172,6 +223,10 @@ class QLearningAgent(BaseAgent):
             q_table=self.q_table,
             bin_counts=np.asarray(self.bin_counts),
             bin_edges=bin_edges,
+            action_repeat=np.asarray(
+                self.validate_action_repeat(self.action_repeat),
+                dtype=np.int64,
+            ),
         )
 
     def load(self, filepath):
@@ -185,6 +240,25 @@ class QLearningAgent(BaseAgent):
 
             saved_bin_counts = model["bin_counts"]
             saved_bin_edges = model["bin_edges"]
+
+            # Older tabular models used one-step evaluation
+            if "action_repeat" in model.files:
+
+                repeat_value = model["action_repeat"]
+
+                # Require a single scalar integer
+                if repeat_value.shape != () or repeat_value.dtype.kind not in (
+                    "i",
+                    "u",
+                ):
+
+                    raise ValueError("Invalid saved action_repeat metadata")
+
+                saved_action_repeat = self.validate_action_repeat(repeat_value.item())
+
+            else:
+
+                saved_action_repeat = 1
 
         # Validate Q-table dimensions
         expected_shape = self.bin_counts + (NUM_ACTIONS,)
@@ -204,8 +278,10 @@ class QLearningAgent(BaseAgent):
         if not np.all(np.isfinite(saved_q_table)):
             raise ValueError("Saved Q-table contains non-finite values")
 
-        # Restore learned Q-values
+        # Restore values only after all validation succeeds
         self.q_table = saved_q_table.copy()
+
+        self.action_repeat = saved_action_repeat
 
 
 class CompactQLearningAgent(QLearningAgent):

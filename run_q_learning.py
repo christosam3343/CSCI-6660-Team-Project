@@ -61,6 +61,13 @@ def main():
     )
 
     parser.add_argument(
+        "--action-repeat",
+        type=int,
+        default=1,
+        help="Number of physics steps per policy decision",
+    )
+
+    parser.add_argument(
         "--reward-shaping",
         action="store_true",
         help="Enable shared training-only reward shaping",
@@ -83,6 +90,14 @@ def main():
 
     if args.exploration_block < 1:
         parser.error("Exploration block must be positive")
+
+    if args.action_repeat < 1:
+        parser.error("Action repeat must be positive")
+
+    # Avoid combining two different action persistence mechanisms
+    if args.action_repeat > 1 and args.exploration_block > 1:
+
+        parser.error("Cannot combine action repetition with " "structured exploration")
 
     if not re.fullmatch(r"[A-Za-z0-9_-]+", args.name):
         parser.error("Invalid experiment name")
@@ -112,6 +127,7 @@ def main():
         learning_rate=args.learning_rate,
         discount_factor=args.discount_factor,
         seed=args.seed,
+        action_repeat=args.action_repeat,
     )
     # Configure the training exploration strategy
     if args.exploration_block > 1:
@@ -137,6 +153,7 @@ def main():
     print("Discount factor:", args.discount_factor)
     print("Discretization:", args.discretization)
     print("Exploration block:", args.exploration_block)
+    print("Action repeat:", args.action_repeat)
     print("Reward shaping:", args.reward_shaping)
     print("Q-table shape:", agent.q_table.shape)
     print("Total Q-values:", agent.q_table.size)
@@ -161,6 +178,7 @@ def main():
         max_episode_steps=MAX_EPISODE_STEPS,
         results_path=results_path,
         reward_shaping=args.reward_shaping,
+        action_repeat=args.action_repeat,
     )
 
     training_duration = time.perf_counter() - start_time
@@ -211,6 +229,12 @@ def main():
         "model_path": str(model_path),
         "results_path": str(results_path),
         "exploration_block": args.exploration_block,
+        "action_repeat": args.action_repeat,
+        "temporal_abstraction": args.action_repeat > 1,
+        "policy_decisions": sum(
+            (row["episode_steps"] + args.action_repeat - 1) // args.action_repeat
+            for row in results
+        ),
         "reward_shaping": args.reward_shaping,
         "reward_shaping_config": (
             asdict(RewardShapingConfig()) if args.reward_shaping else None

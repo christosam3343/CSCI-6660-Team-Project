@@ -1,13 +1,17 @@
 import argparse
 import time
+
 from statistics import mean
+
+import numpy as np
+
 from config import TRACK_SEED
 
 from config import (
     EVALUATION_EPISODES,
     EVALUATION_SEED,
     EVALUATION_EPSILON,
-    MAX_EPISODE_STEPS
+    MAX_EPISODE_STEPS,
 )
 
 from environment.racing_env import RacingEnv
@@ -20,17 +24,41 @@ def evaluate(
     episodes=EVALUATION_EPISODES,
     max_episode_steps=MAX_EPISODE_STEPS,
     results_path=None,
-    track_seed=TRACK_SEED
+    track_seed=TRACK_SEED,
+    action_repeat=None,
 ):
     """Evaluate an agent without updating its parameters."""
 
     if episodes <= 0:
         raise ValueError("episodes must be positive")
 
-    env = RacingEnv(
-        max_episode_steps=max_episode_steps,
-        track_seed=track_seed
-    )
+    # Obtain the decision interval associated with the agent
+    configured_repeat = getattr(agent, "action_repeat", None)
+
+    # Automatically restore the trained decision interval
+    if action_repeat is None:
+
+        action_repeat = configured_repeat if configured_repeat is not None else 1
+
+    # Validate the action repetition interval
+    if (
+        isinstance(action_repeat, bool)
+        or not isinstance(action_repeat, (int, np.integer))
+        or action_repeat < 1
+    ):
+        raise ValueError("action_repeat must be a positive integer")
+
+    action_repeat = int(action_repeat)
+
+    # Reject incompatible evaluation configurations
+    if configured_repeat is not None and configured_repeat != action_repeat:
+
+        raise ValueError(
+            "Evaluation action_repeat does not match "
+            "the agent's trained action_repeat"
+        )
+
+    env = RacingEnv(max_episode_steps=max_episode_steps, track_seed=track_seed)
 
     results = []
 
@@ -51,27 +79,36 @@ def evaluate(
 
             while not terminated and not truncated:
 
-                # Select an action without exploration
-                # (the random baseline remains random)
-                action = agent.select_action(
-                    state,
-                    EVALUATION_EPSILON
-                )
+                # Select one action without exploration
+                # The random baseline remains random
+                action = agent.select_action(state, EVALUATION_EPSILON)
 
-                (
-                    state,
-                    reward,
-                    terminated,
-                    truncated,
-                    info
-                ) = env.step(action)
+                # Execute the selected action for the
+                # configured decision interval
+                for _ in range(action_repeat):
 
-                # No agent.update() during evaluation.
+                    (
+                        state,
+                        reward,
+                        terminated,
+                        truncated,
+                        info,
+                    ) = env.step(action)
+
+                    # Stop immediately at an episode boundary
+                    if terminated or truncated:
+                        break
+
+                # Evaluation never updates learned parameters
+
             execution_time = time.perf_counter() - episode_start
             result = {
                 "episode": episode,
                 "track_seed": info["track_seed"],
                 "episode_steps": info["steps"],
+                "action_repeat": action_repeat,
+                "policy_decisions": (info["steps"] + action_repeat - 1)
+                // action_repeat,
                 "elapsed_time": info["elapsed_time"],
                 "execution_time_seconds": execution_time,
                 "total_reward": info["total_reward"],
@@ -82,7 +119,7 @@ def evaluate(
                 "off_track_events": info["off_track_events"],
                 "off_track_steps": info["off_track_steps"],
                 "crashed": info["crashed"],
-                "timed_out": info["timed_out"]
+                "timed_out": info["timed_out"],
             }
 
             results.append(result)
@@ -120,24 +157,15 @@ def summarize_results(results, agent_name):
         if row["valid_lap"] and row["lap_time"] is not None
     ]
 
-    completed_laps = sum(
-        row["lap_finished"] for row in results
-    )
+    completed_laps = sum(row["lap_finished"] for row in results)
 
     valid_laps = len(valid_lap_times)
 
-    off_track_episodes = sum(
-        row["off_track_events"] > 0
-        for row in results
-    )
+    off_track_episodes = sum(row["off_track_events"] > 0 for row in results)
 
-    crashes = sum(
-        row["crashed"] for row in results
-    )
+    crashes = sum(row["crashed"] for row in results)
 
-    timeouts = sum(
-        row["timed_out"] for row in results
-    )
+    timeouts = sum(row["timed_out"] for row in results)
 
     return {
         "agent": agent_name,
@@ -145,43 +173,23 @@ def summarize_results(results, agent_name):
         "completed_laps": completed_laps,
         "valid_laps": valid_laps,
         "valid_lap_rate": valid_laps / total_episodes,
-        "mean_valid_lap_time": (
-            mean(valid_lap_times)
-            if valid_lap_times else None
-        ),
-        "best_valid_lap_time": (
-            min(valid_lap_times)
-            if valid_lap_times else None
-        ),
-        "off_track_rate": (
-            off_track_episodes / total_episodes
-        ),
+        "mean_valid_lap_time": (mean(valid_lap_times) if valid_lap_times else None),
+        "best_valid_lap_time": (min(valid_lap_times) if valid_lap_times else None),
+        "off_track_rate": (off_track_episodes / total_episodes),
         "crash_rate": crashes / total_episodes,
         "timeout_rate": timeouts / total_episodes,
-        "mean_off_track_events": mean(
-            row["off_track_events"]
-            for row in results
-        ),
-        "mean_track_completion": mean(
-            row["track_completion"]
-            for row in results
-        ),
-        "mean_reward": mean(
-            row["total_reward"]
-            for row in results
-        ),
+        "mean_off_track_events": mean(row["off_track_events"] for row in results),
+        "mean_track_completion": mean(row["track_completion"] for row in results),
+        "mean_reward": mean(row["total_reward"] for row in results),
         "mean_simulation_time_seconds": mean(
-            row.get("elapsed_time", 0.0)
-            for row in results
+            row.get("elapsed_time", 0.0) for row in results
         ),
         "mean_execution_time_seconds": mean(
-            row.get("execution_time_seconds", 0.0)
-            for row in results
+            row.get("execution_time_seconds", 0.0) for row in results
         ),
         "total_execution_time_seconds": sum(
-            row.get("execution_time_seconds", 0.0)
-            for row in results
-        )
+            row.get("execution_time_seconds", 0.0) for row in results
+        ),
     }
 
 
@@ -217,43 +225,23 @@ if __name__ == "__main__":
 
     parser = argparse.ArgumentParser()
 
-    parser.add_argument(
-        "--random",
-        action="store_true"
-    )
+    parser.add_argument("--random", action="store_true")
 
-    parser.add_argument(
-        "--episodes",
-        type=int,
-        default=EVALUATION_EPISODES
-    )
+    parser.add_argument("--episodes", type=int, default=EVALUATION_EPISODES)
 
     args = parser.parse_args()
 
     if not args.random:
-        parser.error(
-            "Use --random until the learning "
-            "agents are implemented."
-        )
+        parser.error("Use --random until the learning " "agents are implemented.")
 
-    agent = RandomTestAgent(
-        seed=EVALUATION_SEED
-    )
+    agent = RandomTestAgent(seed=EVALUATION_SEED)
 
     results = evaluate(
-        agent,
-        episodes=args.episodes,
-        results_path="results/random_evaluation.csv"
+        agent, episodes=args.episodes, results_path="results/random_evaluation.csv"
     )
 
-    summary = summarize_results(
-        results,
-        "Random baseline"
-    )
+    summary = summarize_results(results, "Random baseline")
 
-    save_results(
-        [summary],
-        "results/random_summary.csv"
-    )
+    save_results([summary], "results/random_summary.csv")
 
     print_summary(summary)
