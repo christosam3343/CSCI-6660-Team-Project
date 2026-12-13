@@ -9,6 +9,8 @@ import time
 from pathlib import Path
 from importlib.metadata import version
 from agents.structured_exploration import StructuredExploration
+from dataclasses import asdict
+from reward_shaping import RewardShapingConfig
 
 import numpy as np
 
@@ -56,6 +58,12 @@ def main():
         type=int,
         default=1,
         help="Number of steps to sustain an exploratory action",
+    )
+
+    parser.add_argument(
+        "--reward-shaping",
+        action="store_true",
+        help="Enable shared training-only reward shaping",
     )
 
     args = parser.parse_args()
@@ -129,6 +137,7 @@ def main():
     print("Discount factor:", args.discount_factor)
     print("Discretization:", args.discretization)
     print("Exploration block:", args.exploration_block)
+    print("Reward shaping:", args.reward_shaping)
     print("Q-table shape:", agent.q_table.shape)
     print("Total Q-values:", agent.q_table.size)
 
@@ -151,6 +160,7 @@ def main():
         total_steps=args.steps,
         max_episode_steps=MAX_EPISODE_STEPS,
         results_path=results_path,
+        reward_shaping=args.reward_shaping,
     )
 
     training_duration = time.perf_counter() - start_time
@@ -201,6 +211,10 @@ def main():
         "model_path": str(model_path),
         "results_path": str(results_path),
         "exploration_block": args.exploration_block,
+        "reward_shaping": args.reward_shaping,
+        "reward_shaping_config": (
+            asdict(RewardShapingConfig()) if args.reward_shaping else None
+        ),
     }
 
     config_path.parent.mkdir(parents=True, exist_ok=True)
