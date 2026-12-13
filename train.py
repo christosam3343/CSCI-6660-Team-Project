@@ -1,3 +1,6 @@
+from environment.racing_env import RacingEnv
+from reward_shaping import RewardShaper
+
 import csv
 import argparse
 import time
@@ -49,6 +52,7 @@ def train(
     total_steps=TRAINING_STEPS,
     max_episode_steps=MAX_EPISODE_STEPS,
     results_path=None,
+    reward_shaping=False,
 ):
     """Shared training loop for either learning agent."""
 
@@ -56,6 +60,7 @@ def train(
         raise ValueError("total_steps must be positive")
 
     env = RacingEnv(track_seed=TRACK_SEED, max_episode_steps=max_episode_steps)
+    shaper = RewardShaper() if reward_shaping else None
 
     results = []
     global_step = 0
@@ -71,6 +76,12 @@ def train(
 
             state, info = env.reset()
 
+            if shaper is not None:
+                shaper.reset()
+
+            training_total_reward = 0.0
+            shaping_total = 0.0
+
             terminated = False
             truncated = False
 
@@ -84,8 +95,21 @@ def train(
                 # Execute the action
                 next_state, reward, terminated, truncated, info = env.step(action)
 
+                # Calculate training-only reward adjustment
+                shaping_adjustment = 0.0
+
+                if shaper is not None:
+
+                    shaping_adjustment = shaper.adjustment(next_state)
+
+                training_reward = reward + shaping_adjustment
+
+                # Record both reward components
+                training_total_reward += training_reward
+                shaping_total += shaping_adjustment
+
                 # Update the learning agent
-                agent.update(state, action, reward, next_state, terminated)
+                agent.update(state, action, training_reward, next_state, terminated)
 
                 state = next_state
                 global_step += 1
@@ -97,6 +121,9 @@ def train(
                 "episode_steps": info["steps"],
                 "epsilon": epsilon,
                 "total_reward": info["total_reward"],
+                "training_total_reward": training_total_reward,
+                "shaping_total": shaping_total,
+                "reward_shaping": reward_shaping,
                 "track_completion": info["track_completion"],
                 "valid_lap": info["valid_lap"],
                 "lap_time": info["lap_time"],
@@ -114,6 +141,7 @@ def train(
                 f"Episode {episode:4d} | "
                 f"Steps: {global_step}/{total_steps} | "
                 f"Reward: {info['total_reward']:+.2f} | "
+                f"Training reward: {training_total_reward:+.2f} | "
                 f"Coverage: {info['track_completion']:.1%} | "
                 f"Epsilon: {epsilon:.3f} | "
                 f"Valid lap: {info['valid_lap']}"
