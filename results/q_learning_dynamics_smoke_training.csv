@@ -1,0 +1,2 @@
+episode,global_step,episode_steps,epsilon,total_reward,training_total_reward,shaping_total,reward_shaping,track_completion,valid_lap,lap_time,off_track_events,off_track_steps,crashed,timed_out,episode_complete,training_time_seconds
+1,1000,1000,0.050000000000000044,-5.406360424028125,-5.406360424028125,0.0,False,0.053003533568904596,False,,0,0,False,False,False,1.3258377999882214
