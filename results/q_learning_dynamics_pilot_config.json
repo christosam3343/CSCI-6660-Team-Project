@@ -1,0 +1,101 @@
+{
+    "algorithm": "Tabular Q-Learning",
+    "experiment_name": "q_learning_dynamics_pilot",
+    "training_steps": 100000,
+    "track_seed": 42,
+    "training_seed": 123,
+    "learning_rate": 0.1,
+    "discount_factor": 0.99,
+    "epsilon_start": 1.0,
+    "epsilon_end": 0.05,
+    "epsilon_decay_fraction": 0.8,
+    "max_episode_steps": 3000,
+    "discretization": "dynamics",
+    "agent_class": "DynamicsQLearningAgent",
+    "state_features": [
+        "speed",
+        "heading_error",
+        "track_offset",
+        "upcoming_curvature",
+        "signed_offset_change"
+    ],
+    "dynamics_enabled": true,
+    "dynamics_config": {
+        "representation_version": 1,
+        "movement_threshold": 0.001,
+        "movement_interval_physics_steps": 1,
+        "initial_offset_change": 0.0,
+        "movement_formula": "current_track_offset - previous_track_offset"
+    },
+    "state_bin_edges": [
+        [
+            0.05,
+            0.15,
+            0.25,
+            0.35,
+            0.5
+        ],
+        [
+            -0.2,
+            -0.1,
+            -0.04,
+            -0.015,
+            0.015,
+            0.04,
+            0.1,
+            0.2
+        ],
+        [
+            -0.75,
+            -0.4,
+            -0.15,
+            0.15,
+            0.4,
+            0.75
+        ],
+        [
+            -0.4,
+            -0.15,
+            -0.04,
+            0.04,
+            0.15,
+            0.4
+        ],
+        [
+            -0.001,
+            0.001
+        ]
+    ],
+    "state_bin_counts": [
+        6,
+        9,
+        7,
+        7,
+        3
+    ],
+    "q_table_shape": [
+        6,
+        9,
+        7,
+        7,
+        3,
+        5
+    ],
+    "total_q_values": 39690,
+    "nonzero_q_values": 1503,
+    "training_duration_seconds": 110.52232759998878,
+    "git_commit": "ab61e66349498ce9086c459cd10d4974d010a8f4",
+    "git_dirty": false,
+    "python_version": "3.13.14",
+    "numpy_version": "2.5.5",
+    "gymnasium_version": "1.2.3",
+    "pygame_version": "2.6.1",
+    "model_path": "models\\q_learning_dynamics_pilot.npz",
+    "results_path": "results\\q_learning_dynamics_pilot_training.csv",
+    "exploration_block": 1,
+    "action_repeat": 1,
+    "temporal_abstraction": false,
+    "policy_decisions": 100000,
+    "reward_shaping": false,
+    "reward_shaping_config": null
+}
