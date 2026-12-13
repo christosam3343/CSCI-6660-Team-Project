@@ -25,7 +25,7 @@ REPLAY = ROOT / "results/compact_checkpoint_v1/episode38.json"
 
 REFERENCE = ROOT / "results/multi_track/q_learning_final/episodes.csv"
 
-ALIGNMENT = ROOT / "results/q_learning_alignment_v1"
+ALIGNMENT = ROOT / "results/q_learning_alignment_v2"
 
 
 # Dashboard colors

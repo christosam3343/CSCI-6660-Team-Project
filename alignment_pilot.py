@@ -19,11 +19,15 @@ from environment.racing_env import RacingEnv
 from evaluate import evaluate
 from train import get_epsilon
 
-OUTPUT = Path("results/q_learning_alignment_v1")
+OUTPUT = Path("results/q_learning_alignment_v2")
 
 TOTAL_STEPS = 100_000
 
 CHECKPOINT_INTERVAL = 5_000
+
+DENSE_CHECKPOINT_START = 80_000
+
+DENSE_CHECKPOINT_INTERVAL = 250
 
 ACTION_REPEAT = 3
 
@@ -218,7 +222,7 @@ def train_alignment():
 
     configuration = {
         "algorithm": "Tabular Q-learning",
-        "experiment": "Alignment V1",
+        "experiment": "Alignment V2",
         "training_steps": TOTAL_STEPS,
         "track_seed": TRACK_SEED,
         "training_seed": TRAINING_SEED,
@@ -226,6 +230,8 @@ def train_alignment():
         "discount_factor": agent.discount_factor,
         "action_repeat": ACTION_REPEAT,
         "checkpoint_interval": CHECKPOINT_INTERVAL,
+        "dense_checkpoint_start": DENSE_CHECKPOINT_START,
+        "dense_checkpoint_interval": DENSE_CHECKPOINT_INTERVAL,
         "training_adjustment": True,
         "evaluation_epsilon": 0.0,
         "q_table_shape": list(agent.q_table.shape),
@@ -336,7 +342,13 @@ def train_alignment():
 
                         print("New best frozen model:", f"{result['coverage']:.2%}")
 
-                    next_checkpoint += CHECKPOINT_INTERVAL
+                    if next_checkpoint >= DENSE_CHECKPOINT_START:
+
+                        next_checkpoint += DENSE_CHECKPOINT_INTERVAL
+
+                    else:
+
+                        next_checkpoint += CHECKPOINT_INTERVAL
 
                     save_csv(OUTPUT / "checkpoint_evaluation.csv", checkpoints)
 
