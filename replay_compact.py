@@ -1,5 +1,6 @@
 """Reproduce and visualize compact Q-learning training episode 38."""
 
+import argparse
 import csv
 import json
 import math
@@ -89,8 +90,8 @@ class TrainingReplayRenderer(TrackRenderer):
         lines = [
             ("TRAINING REPLAY", (75, 245, 170)),
             ("Tabular Q-Learning", (255, 255, 255)),
-            ("Compact representation", (205, 225, 215)),
-            ("Episode 38", (205, 225, 215)),
+            (self.experiment_name, (205, 225, 215)),
+            (f"Episode {self.episode}", (205, 225, 215)),
             ("Exploration enabled: 5%", (255, 210, 95)),
         ]
 
@@ -219,7 +220,17 @@ def replay(recording):
 
         renderer = TrainingReplayRenderer(env)
 
-        pygame.display.set_caption("Tabular Q-Learning | Training Episode 38")
+        renderer.episode = recording["episode"]
+
+        renderer.experiment_name = (
+            "Compact + braking penalty"
+            if recording.get("experiment") == "compact_braking_v1"
+            else "Compact representation"
+        )
+
+        pygame.display.set_caption(
+            f"Tabular Q-Learning | Training Episode {renderer.episode}"
+        )
 
         running = True
         paused = False
@@ -228,8 +239,8 @@ def replay(recording):
         index = 0
 
         action_name = "No action"
-
-        print("\n===== PLAYING TRAINING EPISODE 38 =====")
+        print(f"\n===== PLAYING TRAINING EPISODE {renderer.episode} =====")
+        print("Experiment:", renderer.experiment_name)
 
         while running:
 
@@ -297,8 +308,11 @@ def replay(recording):
                     assert np.isclose(info["total_reward"], recording["reward"])
 
                     assert info["off_track_events"] == recording["off_track_events"]
+                    assert bool(info["crashed"]) == recording.get("crashed", False)
 
-                    assert truncated and not terminated
+                    assert bool(info["timed_out"]) == recording.get("timed_out", True)
+
+                    assert bool(info["valid_lap"]) == recording.get("valid_lap", False)
 
                     print("Replay verified successfully.")
 
@@ -320,13 +334,35 @@ def replay(recording):
 
 def main():
 
-    if REPLAY_PATH.exists():
+    parser = argparse.ArgumentParser(
+        description="Replay tabular Q-learning training episodes"
+    )
 
-        print("Loading recorded training episode...")
+    parser.add_argument(
+        "--braking", action="store_true", help="Play the braking penalty experiment"
+    )
 
-        with REPLAY_PATH.open(encoding="utf-8") as file:
+    args = parser.parse_args()
+
+    if args.braking:
+
+        replay_path = Path("results/compact_braking_v1/best_training_replay.json")
+
+    else:
+
+        replay_path = REPLAY_PATH
+
+    if replay_path.exists():
+
+        print("Loading recording:", replay_path)
+
+        with replay_path.open(encoding="utf-8") as file:
 
             recording = json.load(file)
+
+    elif args.braking:
+
+        raise FileNotFoundError(replay_path)
 
     else:
 
@@ -334,9 +370,17 @@ def main():
 
     assert recording["track_seed"] == TRACK_SEED
 
-    assert recording["episode"] == TARGET_EPISODE
+    if args.braking:
 
-    assert len(recording["actions"]) == 3000
+        assert recording["experiment"] == "compact_braking_v1"
+
+    else:
+
+        assert recording["episode"] == TARGET_EPISODE
+
+    expected_steps = recording["end_interaction"] - recording["start_interaction"]
+
+    assert len(recording["actions"]) == expected_steps
 
     replay(recording)
 
