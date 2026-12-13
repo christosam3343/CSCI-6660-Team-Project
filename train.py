@@ -174,15 +174,53 @@ if __name__ == "__main__":
 
     parser = argparse.ArgumentParser()
 
+    # approximate-q-learning agent
+    parser.add_argument("--agent", choices=["random", "approximate"], default="random")
+
     parser.add_argument("--smoke-test", action="store_true")
+    parser.add_argument("--steps", type=int, default=None)
+    parser.add_argument("--model-path", default=None)
 
-    parser.add_argument("--steps", type=int, default=1000)
-
+    parser.add_argument("--learning-rate", type=float, default=0.01)
+    parser.add_argument("--seed", type=int, default=TRAINING_SEED)
+    parser.add_argument("--results-path", default=None)
     args = parser.parse_args()
 
-    if not args.smoke_test:
-        parser.error("Use --smoke-test until the learning " "agents are implemented.")
+    # determine training steps
+    if args.steps is not None:
+        training_steps = args.steps
+    elif args.smoke_test:
+        training_steps = 1000
+    else:
+        training_steps = TRAINING_STEPS
 
-    agent = RandomTestAgent()
+    # Random baseline (smoke test)
+    if args.agent == "random":
+        if not args.smoke_test:
+            parser.error("The random agent is only for smoke testing.")
 
-    train(agent, total_steps=args.steps, results_path="results/random_smoke_test.csv")
+        agent = RandomTestAgent()
+
+        train(agent, total_steps=training_steps, results_path="results/random_smoke_test.csv")
+    else:
+        from agents.approximate_q_learning import ApproximateQLearningAgent
+        agent = ApproximateQLearningAgent(seed=args.seed, learning_rate=args.learning_rate)
+
+        if args.smoke_test:
+            training_results_path = "results/approximate_q_learning_smoke.csv"
+            saved_model_path = Path(args.model_path or
+                                    "models/approximate_q_learning_smoke.npy")
+        else:
+            training_results_path = "results/approximate_q_learning_training.csv"
+            saved_model_path = Path(args.model_path or "models/approximate_q_learning_seed42.npy")
+
+        training_results_path = args.results_path or training_results_path
+        train(agent, total_steps=training_steps, results_path=training_results_path)
+
+        # create model directory if does not exist
+        saved_model_path.parent.mkdir(parents=True, exist_ok=True)
+
+        # save learned weights to file
+        agent.save(saved_model_path)
+
+        print(f"\nModel saved to: {saved_model_path}")
