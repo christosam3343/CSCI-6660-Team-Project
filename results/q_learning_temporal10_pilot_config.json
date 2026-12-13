@@ -1,0 +1,87 @@
+{
+    "algorithm": "Tabular Q-Learning",
+    "experiment_name": "q_learning_temporal10_pilot",
+    "training_steps": 100000,
+    "track_seed": 42,
+    "training_seed": 123,
+    "learning_rate": 0.1,
+    "discount_factor": 0.99,
+    "epsilon_start": 1.0,
+    "epsilon_end": 0.05,
+    "epsilon_decay_fraction": 0.8,
+    "max_episode_steps": 3000,
+    "discretization": "original",
+    "agent_class": "QLearningAgent",
+    "state_bin_edges": [
+        [
+            0.05,
+            0.15,
+            0.25,
+            0.35,
+            0.5
+        ],
+        [
+            -0.2,
+            -0.1,
+            -0.04,
+            -0.015,
+            0.015,
+            0.04,
+            0.1,
+            0.2
+        ],
+        [
+            -0.75,
+            -0.4,
+            -0.15,
+            0.15,
+            0.4,
+            0.75
+        ],
+        [
+            -0.4,
+            -0.15,
+            -0.04,
+            0.04,
+            0.15,
+            0.4
+        ],
+        [
+            0.15,
+            0.4,
+            0.75
+        ]
+    ],
+    "state_bin_counts": [
+        6,
+        9,
+        7,
+        7,
+        4
+    ],
+    "q_table_shape": [
+        6,
+        9,
+        7,
+        7,
+        4,
+        5
+    ],
+    "total_q_values": 52920,
+    "nonzero_q_values": 1132,
+    "training_duration_seconds": 85.17200070002582,
+    "git_commit": "22ce46c5aa1e5ec799fb9f88898bdab8d3f7067b",
+    "git_dirty": false,
+    "python_version": "3.13.14",
+    "numpy_version": "2.5.5",
+    "gymnasium_version": "1.2.3",
+    "pygame_version": "2.6.1",
+    "model_path": "models\\q_learning_temporal10_pilot.npz",
+    "results_path": "results\\q_learning_temporal10_pilot_training.csv",
+    "exploration_block": 1,
+    "action_repeat": 10,
+    "temporal_abstraction": true,
+    "policy_decisions": 10100,
+    "reward_shaping": false,
+    "reward_shaping_config": null
+}
