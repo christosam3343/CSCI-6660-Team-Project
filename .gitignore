@@ -49,3 +49,16 @@ dist/
 /results/multi_track/waypoint_smoke/
 # Local reruns of the presentation experiments
 /results/reproduction/
+
+# Additional development tools
+.mypy_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+
+# Temporary editor files
+*.bak
+*.swp
+*~
+
+# Local evaluation helper
+/evaluate_approx_alignment.py
