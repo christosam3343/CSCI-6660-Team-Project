@@ -5,18 +5,51 @@ import json
 from pathlib import Path
 import numpy as np
 from agents.approximate_q_learning import ApproximateQLearningAgent
-from approx_inactivity import environment, summary, replay_check, adjust
+from environment.racing_env import RacingEnv
 from config import ACTION_NAMES, SPEED_NORMALIZER, SIMULATION_FPS
 from train import get_epsilon
 
 OUT = Path(__file__).resolve().parent / "results" / "approx_alignment_100k"
 BUDGET, INTERVAL, REPEAT = 100000, 5000, 3
+GRACE = 50
+MIN_SPEED = 0.5
+COST = 0.01
 
+def adjust(streak, speed, on_road):
+    streak = streak + 1 if on_road and speed < MIN_SPEED else 0
+    return streak, COST if streak > GRACE else 0.0
+
+def environment():
+    return RacingEnv(track_seed=42, max_episode_steps=3000)
 
 def save(name, data):
     with (OUT / name).open("x", encoding="utf8") as f:
         json.dump(data, f, indent=2, allow_nan=False)
 
+def summary(info):
+    return dict(steps=int(info["steps"]), coverage=float(info["track_completion"]),
+                reward=float(info["total_reward"]), off_track=int(info["off_track_events"]),
+                crashed=bool(info["crashed"]), timeout=bool(info["timed_out"]),
+                valid_lap=bool(info["valid_lap"]))
+
+def verify(record, info):
+    actual = summary(info)
+    for key, value in actual.items():
+        if not np.isclose(value, record["summary"][key], rtol=0, atol=1e-7):
+            raise RuntimeError(f"Replay mismatch for {key}: {value}")
+    print("Training replay verified:", actual)
+
+def replay_check(record):
+    env = environment()
+    try:
+        env.reset()
+        for i, a in enumerate(record["actions"], 1):
+            _, _, term, trunc, info = env.step(a)
+            if (term or trunc) != (i == len(record["actions"])):
+                raise RuntimeError(f"Replay length mismatch at step {i}")
+        verify(record, info)
+    finally:
+        env.close()
 
 def load(name):
     return json.loads((OUT / name).read_text(encoding="utf8"))
