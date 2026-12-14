@@ -86,9 +86,19 @@ def evaluate_suite(
     return all_rows, summaries
 
 
-def compare_final(output_dir, seeds=TRACK_SEEDS, episodes_per_track=EPISODES_PER_TRACK):
-    """Evaluate the two presentation checkpoints and the waypoint baseline."""
-    from alignment_pilot import AlignmentAgent as Tabular, OUTPUT
+def compare_final(
+    output_dir, seeds=TRACK_SEEDS, episodes_per_track=EPISODES_PER_TRACK, *, v3=False
+):
+    """Compare the waypoint controller and both learned agents."""
+
+    if v3:
+        from alignment_pilot import (
+            CompactAlignmentAgent as Tabular,
+            V3_OUTPUT as OUTPUT,
+        )
+    else:
+        from alignment_pilot import AlignmentAgent as Tabular, OUTPUT
+
     from approx_alignment import AlignmentAgent as Approximate, OUT
 
     def tabular():
@@ -103,21 +113,31 @@ def compare_final(output_dir, seeds=TRACK_SEEDS, episodes_per_track=EPISODES_PER
 
     controllers = [
         ("waypoint_final", WaypointBaseline),
-        ("tabular_alignment_final", tabular),
+        ("tabular_v3" if v3 else "tabular_alignment_final", tabular),
         ("approx_alignment_final", approximate),
     ]
     for name, factory in controllers:
-        evaluate_suite(factory, name, Path(output_dir) / name,
-                       seeds=seeds, episodes_per_track=episodes_per_track)
+        evaluate_suite(
+            factory,
+            name,
+            Path(output_dir) / name,
+            seeds=seeds,
+            episodes_per_track=episodes_per_track,
+        )
 
 
 def main():
 
     parser = argparse.ArgumentParser(description="Multi-track racing evaluation")
 
-    parser.add_argument("--agent", required=True,
-                        help="comparison, waypoint, random, or module:ClassName")
-    parser.add_argument("--output-dir", type=Path, help="Parent directory for CSV results")
+    parser.add_argument(
+        "--agent",
+        required=True,
+        help="final (V3), comparison (V2), waypoint, random, or module:ClassName",
+    )
+    parser.add_argument(
+        "--output-dir", type=Path, help="Parent directory for CSV results"
+    )
 
     parser.add_argument("--name")
 
@@ -131,11 +151,23 @@ def main():
 
     args = parser.parse_args()
 
-    if args.agent == "comparison":
+    if args.agent in ("comparison", "final"):
+
         if args.model or args.name or args.agent_kwargs != "{}":
-            parser.error("comparison uses the three fixed controllers")
-        compare_final(args.output_dir or Path("results/reproduction"),
-                      args.seeds, args.episodes_per_track)
+            parser.error("Both comparisons use fixed controllers")
+
+        folder = Path("results/reproduction")
+
+        if args.agent == "final":
+            folder = folder / "final"
+
+        compare_final(
+            args.output_dir or folder,
+            args.seeds,
+            args.episodes_per_track,
+            v3=args.agent == "final",
+        )
+
         return
 
     kwargs = json.loads(args.agent_kwargs)
