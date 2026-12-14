@@ -1,0 +1,5 @@
+agent,episodes,completed_laps,valid_laps,valid_lap_rate,mean_valid_lap_time,best_valid_lap_time,off_track_rate,crash_rate,timeout_rate,mean_off_track_events,mean_track_completion,mean_reward,mean_simulation_time_seconds,mean_execution_time_seconds,total_execution_time_seconds,track_seed
+tabular_v3,10,10,10,1.0,35.5,35.5,0.0,0.0,0.0,0,1.0,86.54328621907996,35.5,1.0827846599975601,10.8278465999756,42
+tabular_v3,10,10,10,1.0,37.7,37.7,0.0,0.0,0.0,0,1.0,85.48993399339825,37.7,1.136430419998942,11.36430419998942,43
+tabular_v3,10,10,10,1.0,43.18,43.18,0.0,0.0,0.0,0,1.0,82.83693409742003,43.18,1.3763777199899778,13.763777199899778,44
+tabular_v3,30,30,30,1.0,38.79333333333334,35.5,0.0,0.0,0.0,0,1.0,84.95671810329941,38.79333333333334,1.1985309333288265,35.9559279998648,ALL

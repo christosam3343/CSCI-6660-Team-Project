@@ -20,6 +20,7 @@ from evaluate import evaluate
 from train import get_epsilon
 
 OUTPUT = Path("results/q_learning_alignment_v2")
+V3_OUTPUT = Path("results/q_learning_alignment_v3")
 
 TOTAL_STEPS = 100_000
 
@@ -96,42 +97,51 @@ class AlignmentAgent(QLearningAgent):
         )
 
 
-def training_adjustment(state, next_state, stationary_steps):
-    """Additional training feedback using observed vehicle behavior."""
+class CompactAlignmentAgent(AlignmentAgent):
+    """Group driving situations using speed and alignment."""
+
+    # Offset, curvature and movement already contribute to alignment.
+    bin_edges = AlignmentAgent.bin_edges[:2] + ((), (), ())
+    bin_counts = tuple(len(edges) + 1 for edges in bin_edges)
+
+    def __init__(self):
+        super().__init__()
+        self.discount_factor = 0.95
+
+
+def training_adjustment(state, next_state, stationary_steps, *, compact=False):
+    """Provide additional feedback during training."""
 
     speed = float(next_state[0])
-
     alignment = abs(float(next_state[1]))
-
     previous_alignment = abs(float(state[1]))
-
     offset = abs(float(next_state[2]))
-
     curvature = abs(float(next_state[3]))
 
-    # Encourage lower speeds on sharper bends
+    # Reduce the target speed on sharper turns
     target_speed = 0.30 - 0.12 * curvature
-
     speed_error = abs(speed - target_speed)
 
-    # Reward improvements in driving alignment
     alignment_improvement = previous_alignment - alignment
 
-    adjustment = (
-        0.20 * alignment_improvement
-        - 0.025 * alignment
-        - 0.010 * offset
-        - 0.040 * speed_error
+    # V3 puts more emphasis on alignment and speed control
+    gain, direction_cost, speed_cost = (
+        (1.0, 0.10, 0.15) if compact else (0.20, 0.025, 0.040)
     )
 
-    # Discourage prolonged stationary behavior
-    if stationary_steps >= 25:
+    adjustment = (
+        gain * alignment_improvement
+        - direction_cost * alignment
+        - 0.010 * offset
+        - speed_cost * speed_error
+    )
 
+    # Discourage staying stationary for too long
+    if stationary_steps >= 25:
         adjustment -= 0.025
 
-    # Discourage excessive corner entry speed
+    # Penalize entering sharp turns too quickly
     if curvature > 0.20 and speed > 0.35:
-
         adjustment -= 0.03
 
     return float(adjustment)
@@ -140,7 +150,7 @@ def training_adjustment(state, next_state, stationary_steps):
 def evaluate_checkpoint(agent, step):
     """Evaluate a frozen copy without training adjustments."""
 
-    frozen = AlignmentAgent()
+    frozen = type(agent)()
 
     frozen.q_table = agent.q_table.copy()
 
@@ -189,15 +199,24 @@ def save_csv(path, rows):
         writer.writerows(rows)
 
 
-def train_alignment(output_dir=OUTPUT):
+def train_alignment(output_dir=None, *, compact=False):
+
+    if output_dir is None:
+        output_dir = V3_OUTPUT if compact else OUTPUT
+
+    total_steps = 75_000 if compact else TOTAL_STEPS
+    dense_start = 70_000 if compact else DENSE_CHECKPOINT_START
+    dense_interval = 2_500 if compact else DENSE_CHECKPOINT_INTERVAL
 
     if output_dir.exists():
 
-        raise FileExistsError(f"{output_dir} already exists. Previous results protected.")
+        raise FileExistsError(
+            f"{output_dir} already exists. Previous results protected."
+        )
 
     output_dir.mkdir(parents=True)
 
-    agent = AlignmentAgent()
+    agent = CompactAlignmentAgent() if compact else AlignmentAgent()
 
     env = RacingEnv(
         track_seed=TRACK_SEED,
@@ -222,16 +241,16 @@ def train_alignment(output_dir=OUTPUT):
 
     configuration = {
         "algorithm": "Tabular Q-learning",
-        "experiment": "Alignment V2",
-        "training_steps": TOTAL_STEPS,
+        "experiment": "Alignment V3" if compact else "Alignment V2",
+        "training_steps": total_steps,
         "track_seed": TRACK_SEED,
         "training_seed": TRAINING_SEED,
         "learning_rate": agent.learning_rate,
         "discount_factor": agent.discount_factor,
         "action_repeat": ACTION_REPEAT,
         "checkpoint_interval": CHECKPOINT_INTERVAL,
-        "dense_checkpoint_start": DENSE_CHECKPOINT_START,
-        "dense_checkpoint_interval": DENSE_CHECKPOINT_INTERVAL,
+        "dense_checkpoint_start": dense_start,
+        "dense_checkpoint_interval": dense_interval,
         "training_adjustment": True,
         "evaluation_epsilon": 0.0,
         "q_table_shape": list(agent.q_table.shape),
@@ -244,7 +263,7 @@ def train_alignment(output_dir=OUTPUT):
 
     try:
 
-        while global_step < TOTAL_STEPS:
+        while global_step < total_steps:
 
             episode += 1
 
@@ -264,9 +283,9 @@ def train_alignment(output_dir=OUTPUT):
 
             episode_start = global_step
 
-            while not terminated and not truncated and global_step < TOTAL_STEPS:
+            while not terminated and not truncated and global_step < total_steps:
 
-                epsilon = get_epsilon(global_step, TOTAL_STEPS)
+                epsilon = get_epsilon(global_step, total_steps)
 
                 action = agent.select_action(state, epsilon)
 
@@ -276,7 +295,7 @@ def train_alignment(output_dir=OUTPUT):
 
                 for _ in range(ACTION_REPEAT):
 
-                    if global_step >= TOTAL_STEPS:
+                    if global_step >= total_steps:
 
                         break
 
@@ -299,7 +318,7 @@ def train_alignment(output_dir=OUTPUT):
                         stationary_steps = 0
 
                     adjustment = training_adjustment(
-                        state, next_state, stationary_steps
+                        state, next_state, stationary_steps, compact=compact
                     )
 
                     adjusted_reward = reward + adjustment
@@ -322,7 +341,7 @@ def train_alignment(output_dir=OUTPUT):
 
                 agent.update_block(decision_state, action, rewards, state, terminated)
 
-                if global_step >= next_checkpoint or global_step == TOTAL_STEPS:
+                if global_step >= next_checkpoint or global_step == total_steps:
 
                     result = evaluate_checkpoint(agent, global_step)
 
@@ -342,9 +361,9 @@ def train_alignment(output_dir=OUTPUT):
 
                         print("New best frozen model:", f"{result['coverage']:.2%}")
 
-                    if next_checkpoint >= DENSE_CHECKPOINT_START:
+                    if next_checkpoint >= dense_start:
 
-                        next_checkpoint += DENSE_CHECKPOINT_INTERVAL
+                        next_checkpoint += dense_interval
 
                     else:
 
@@ -371,7 +390,7 @@ def train_alignment(output_dir=OUTPUT):
 
             print(
                 f"Episode {episode:4d} | "
-                f"Steps: {global_step:,}/{TOTAL_STEPS:,} | "
+                f"Steps: {global_step:,}/{total_steps:,} | "
                 f"Coverage: {row['coverage']:.2%} | "
                 f"Reward: {row['reward']:+.2f} | "
                 f"Epsilon: {epsilon:.3f}"
@@ -438,15 +457,15 @@ def train_alignment(output_dir=OUTPUT):
     print("Saved results:", output_dir)
 
 
-def check():
+def check(*, compact=False):
 
-    agent = AlignmentAgent()
+    agent = CompactAlignmentAgent() if compact else AlignmentAgent()
 
     print("Q-table shape:", agent.q_table.shape)
 
     print("Allocated Q-values:", agent.q_table.size)
 
-    assert agent.q_table.size == 3375
+    assert agent.q_table.size == (125 if compact else 3375)
 
     original = np.array([0.25, 0.0, 0.0, 0.0, 0.0])
 
@@ -474,9 +493,9 @@ def check():
 
     stationary = np.zeros(5)
 
-    assert training_adjustment(stationary, stationary, 50) < training_adjustment(
-        stationary, stationary, 0
-    )
+    assert training_adjustment(
+        stationary, stationary, 50, compact=compact
+    ) < training_adjustment(stationary, stationary, 0, compact=compact)
 
     agent.update_block(straight, 3, [0.1, 0.1, 0.1], left, False)
 
@@ -494,24 +513,25 @@ def main():
     mode = parser.add_mutually_exclusive_group(required=True)
 
     mode.add_argument("--check", action="store_true")
-
     mode.add_argument("--train", action="store_true")
 
-    parser.add_argument("--output-dir", type=Path, default=OUTPUT,
-                        help="New directory for training results")
+    parser.add_argument(
+        "--v3", action="store_true", help="Use the 25-state tabular model"
+    )
+
+    parser.add_argument(
+        "--output-dir", type=Path, help="New directory for training results"
+    )
+
     args = parser.parse_args()
 
     if args.check:
-
-        check()
+        check(compact=args.v3)
 
     elif args.train:
-
-        check()
-
-        train_alignment(args.output_dir)
+        check(compact=args.v3)
+        train_alignment(args.output_dir, compact=args.v3)
 
 
 if __name__ == "__main__":
-
     main()

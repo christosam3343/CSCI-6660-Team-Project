@@ -13,7 +13,7 @@ from config import ACTION_NAMES, WINDOW_HEIGHT, WINDOW_WIDTH
 import pygame
 
 from agents.q_learning import QLearningAgent, discretize_state
-from alignment_pilot import AlignmentAgent
+from alignment_pilot import AlignmentAgent, CompactAlignmentAgent, V3_OUTPUT
 from environment.racing_env import RacingEnv
 from environment.renderer import TrackRenderer
 
@@ -39,15 +39,15 @@ GOLD = (255, 208, 96)
 class Run:
     """Manage frozen evaluation and recorded training playback."""
 
-    def __init__(self, replay, alignment=False):
+    def __init__(self, replay, alignment=False, *, v3=False):
 
         self.replay = replay
 
-        self.alignment = alignment
+        self.alignment = alignment or v3
 
-        if alignment:
+        if self.alignment:
 
-            self.load_alignment()
+            self.load_alignment(v3=v3)
 
             self.env = RacingEnv(track_seed=42, max_episode_steps=3000)
 
@@ -113,12 +113,15 @@ class Run:
 
         self.env = RacingEnv(track_seed=42, max_episode_steps=3000)
 
-    def load_alignment(self):
+    def load_alignment(self, *, v3=False):
         """Load the improved alignment experiment."""
+
+        folder = ROOT / V3_OUTPUT if v3 else ALIGNMENT
+        label = "Alignment V3" if v3 else "Alignment"
 
         if self.replay:
 
-            path = ALIGNMENT / "best_training_replay.json"
+            path = folder / "best_training_replay.json"
 
             data = json.loads(path.read_text(encoding="utf-8"))
 
@@ -130,7 +133,7 @@ class Run:
 
             self.label = f"Training replay  |  Episode {data['episode']}"
 
-            self.detail = f"Alignment  /  {data['epsilon']:.0%} exploration"
+            self.detail = f"{label}  /  {data['epsilon']:.0%} exploration"
 
             self.expected = (
                 data["episode_steps"],
@@ -144,13 +147,13 @@ class Run:
 
         else:
 
-            self.agent = AlignmentAgent()
+            self.agent = CompactAlignmentAgent() if v3 else AlignmentAgent()
 
-            self.agent.load(ALIGNMENT / "best_model.npz")
+            self.agent.load(folder / "best_model.npz")
 
             assert self.agent.action_repeat == 3
 
-            path = ALIGNMENT / "checkpoint_evaluation.csv"
+            path = folder / "checkpoint_evaluation.csv"
 
             with path.open(encoding="utf-8-sig", newline="") as file:
 
@@ -169,7 +172,7 @@ class Run:
 
             self.label = "Frozen model  |  Exploration off"
 
-            self.detail = f"Alignment  /  {checkpoint:,} steps"
+            self.detail = f"{label}  /  {checkpoint:,} steps"
 
             self.expected = (
                 int(best["episode_steps"]),
@@ -432,10 +435,10 @@ class Dashboard(TrackRenderer):
         self.screen.blit(footer, (16, WINDOW_HEIGHT - 38))
 
 
-def play(replay, check, alignment=False):
+def play(replay, check, alignment=False, *, v3=False):
     """Run the requested demonstration mode."""
 
-    run = Run(replay, alignment)
+    run = Run(replay, alignment, v3=v3)
 
     screen = None
 
@@ -523,8 +526,11 @@ def play(replay, check, alignment=False):
 def main():
 
     parser = argparse.ArgumentParser(description="Tabular Q-Learning demonstration")
+    model = parser.add_mutually_exclusive_group()
 
-    parser.add_argument(
+    model.add_argument("--v3", action="store_true", help="Use the 25-state model")
+
+    model.add_argument(
         "--alignment", action="store_true", help="Use the improved alignment model"
     )
 
@@ -542,13 +548,13 @@ def main():
 
     if args.check:
 
-        play(False, True, args.alignment)
+        play(False, True, args.alignment, v3=args.v3)
 
-        play(True, True, args.alignment)
+        play(True, True, args.alignment, v3=args.v3)
 
     else:
 
-        play(args.replay, False, args.alignment)
+        play(args.replay, False, args.alignment, v3=args.v3)
 
 
 if __name__ == "__main__":
