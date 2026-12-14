@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 import numpy as np
 from agents.approximate_q_learning import ApproximateQLearningAgent
-from approx_inactivity import environment, summary, verify, replay_check, adjust
+from approx_inactivity import environment, summary, replay_check, adjust
 from config import ACTION_NAMES, SPEED_NORMALIZER, SIMULATION_FPS
 from train import get_epsilon
 
@@ -30,6 +30,10 @@ def transform(obs, prev=None):
 
 
 class AlignmentAgent(ApproximateQLearningAgent):
+    # Match the live demo when the shared evaluator drives this agent.
+    action_repeat = REPEAT
+    transform_state = staticmethod(transform)
+
     # Each action shares weights across states with the same partial features.
     FEATURE_SIZE = 5*5 + 5*3 + 5*3 + 5*3 + 5*5*3 + 5*5*3*3*3
 
@@ -183,6 +187,29 @@ def verify_all():
     replay_check(load("replay.json"))
 
 
+def print_results(info, record=None):
+    actual = summary(info)
+    if record is None:
+        title = "FROZEN MODEL  |  EXPLORATION OFF"
+        expected = load("comparison.json")["best"]
+    else:
+        title = f"TRAINING REPLAY  |  EPISODE {record['episode']}"
+        expected = record["summary"]
+
+    print(f"\n===== {title} =====")
+    print(f"Steps: {actual['steps']}")
+    print(f"Track coverage: {actual['coverage']:.2%}")
+    print(f"Total reward: {actual['reward']}")
+    print(f"Off-track events: {actual['off_track']}")
+    print(f"Crashed: {actual['crashed']}")
+    print(f"Timed out: {actual['timeout']}")
+    print(f"Valid lap: {actual['valid_lap']}")
+    for key, value in actual.items():
+        if not np.isclose(value, expected[key], rtol=0, atol=1e-7):
+            raise RuntimeError(f"{title} mismatch for {key}: expected {expected[key]}, got {value}")
+    print("Results verified successfully.")
+
+
 def show(replay):
     from demo_approximate import DecisionRenderer, pygame, DARK, MINT
     from config import WINDOW_WIDTH
@@ -248,12 +275,8 @@ def show(replay):
                     if replay and (terminated or truncated) != (index == len(record["actions"])):
                         raise RuntimeError("Recorded and simulated episode lengths differ")
                     if terminated or truncated:
-                        if replay:
-                            verify(record, info)
                         finished = True
-                        print(f"Steps {info['steps']} | Coverage {info['track_completion']:.2%} "
-                              f"| Reward {info['total_reward']:+.4f} | Valid lap {info['valid_lap']} "
-                              f"| Crashed {info['crashed']} | Timeout {info['timed_out']}")
+                        print_results(info, record if replay else None)
                         break
             name = ACTION_NAMES[renderer.decision[1]] if renderer.decision else "Ready"
             renderer.render(steps=info["steps"], state=state, info=info, action_name=name)
@@ -268,7 +291,10 @@ if __name__ == "__main__":
     group = parser.add_mutually_exclusive_group(required=True)
     for mode in ("check", "train", "replay", "demo", "verify"):
         group.add_argument("--" + mode, action="store_true")
+    parser.add_argument("--output-dir", type=Path, default=OUT,
+                        help="Directory to train into or load checkpoints from")
     args = parser.parse_args()
+    OUT = args.output_dir
     if args.check:
         check()
     elif args.train:
@@ -277,4 +303,3 @@ if __name__ == "__main__":
         verify_all()
     else:
         show(args.replay)
-
