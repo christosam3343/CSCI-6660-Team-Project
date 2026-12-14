@@ -1,0 +1,57 @@
+{
+  "previous_frozen": {
+    "coverage": 0.1413427561837456,
+    "reward": -16.57243816254375,
+    "steps": 3000,
+    "stopped_steps": 2739,
+    "first_action_steps": {
+      "Accelerate": 1,
+      "Brake": 172,
+      "Steer left": 186
+    },
+    "actions": {
+      "No action": 0,
+      "Steer right": 0,
+      "Steer left": 2802,
+      "Accelerate": 174,
+      "Brake": 24
+    },
+    "off_track_events": 0,
+    "crashed": false,
+    "timed_out": true,
+    "valid_lap": false
+  },
+  "inactivity_frozen": {
+    "coverage": 0.1413427561837456,
+    "reward": 1.1875618374558385,
+    "steps": 185,
+    "stopped_steps": 1,
+    "first_action_steps": {
+      "Accelerate": 1,
+      "Steer left": 176,
+      "Brake": 178
+    },
+    "actions": {
+      "No action": 0,
+      "Steer right": 0,
+      "Steer left": 3,
+      "Accelerate": 178,
+      "Brake": 4
+    },
+    "off_track_events": 1,
+    "crashed": true,
+    "timed_out": false,
+    "valid_lap": false
+  },
+  "training_penalized_steps": 9967,
+  "replay_episode": 93,
+  "training_replay": {
+    "steps": 193,
+    "coverage": 0.1413427561837456,
+    "reward": 1.3075618374558413,
+    "off_track": 1,
+    "crashed": true,
+    "timeout": false,
+    "valid_lap": false
+  }
+}

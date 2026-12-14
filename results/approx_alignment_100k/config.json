@@ -1,0 +1,12 @@
+{
+  "seed": 123,
+  "track": 42,
+  "steps": 100000,
+  "repeat": 3,
+  "interval": 5000,
+  "gamma": 0.99,
+  "learning_rate": 0.15,
+  "evaluation_epsilon": 0.0,
+  "selection": "Valid lap, then coverage, then raw reward on training track 42",
+  "shaping": "Alignment, speed, offset and inactivity during training only"
+}

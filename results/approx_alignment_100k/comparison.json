@@ -1,0 +1,34 @@
+{
+  "best": {
+    "step": 85000,
+    "steps": 1574,
+    "coverage": 1.0,
+    "reward": 88.55328621908005,
+    "off_track": 0,
+    "crashed": false,
+    "timeout": false,
+    "valid_lap": true,
+    "stopped_after_steps": 0
+  },
+  "final": {
+    "step": 100000,
+    "steps": 1634,
+    "coverage": 1.0,
+    "reward": 87.95328621907979,
+    "off_track": 0,
+    "crashed": false,
+    "timeout": false,
+    "valid_lap": true,
+    "stopped_after_steps": 0
+  },
+  "replay_episode": 104,
+  "training_replay": {
+    "steps": 1677,
+    "coverage": 1.0,
+    "reward": 87.52328621907967,
+    "off_track": 0,
+    "crashed": false,
+    "timeout": false,
+    "valid_lap": true
+  }
+}

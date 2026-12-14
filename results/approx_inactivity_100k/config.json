@@ -1,0 +1,20 @@
+{
+  "track": 42,
+  "seed": 123,
+  "steps": 100000,
+  "learning_rate": 0.01,
+  "discount": 0.99,
+  "features": "speed-curve-51x9",
+  "grace_steps": 50,
+  "speed_below": 0.5,
+  "cost": 0.01,
+  "on_road_only": true,
+  "epsilon": [
+    1.0,
+    0.05,
+    0.8
+  ],
+  "evaluation_epsilon": 0.0,
+  "shared_reward_shaping": false,
+  "replay_selection": "Highest coverage complete episode, then highest raw reward"
+}
