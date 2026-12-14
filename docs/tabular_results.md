@@ -1,4 +1,6 @@
-# Tabular Q-learning for autonomous track racing
+# Initial tabular model (historical results)
+
+This report covers the original million-step run. See the [final comparison](../README.md#results) for the revised agents used in the demonstration.
 
 Christo Thomas · CSCI 6660 · University of New Haven
 

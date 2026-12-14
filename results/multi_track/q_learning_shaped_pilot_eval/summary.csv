@@ -1,3 +1,0 @@
-agent,episodes,completed_laps,valid_laps,valid_lap_rate,mean_valid_lap_time,best_valid_lap_time,off_track_rate,crash_rate,timeout_rate,mean_off_track_events,mean_track_completion,mean_reward,mean_simulation_time_seconds,mean_execution_time_seconds,total_execution_time_seconds,track_seed
-q_learning_shaped_pilot_eval,10,0,0,0.0,,,1.0,1.0,0.0,1,0.053003533568904596,-16.096360424028234,5.4,0.25001836999726945,2.5001836999726947,42
-q_learning_shaped_pilot_eval,10,0,0,0.0,,,1.0,1.0,0.0,1,0.053003533568904596,-16.096360424028234,5.4,0.25001836999726945,2.5001836999726947,ALL

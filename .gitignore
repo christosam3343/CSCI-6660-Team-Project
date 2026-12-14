@@ -47,3 +47,5 @@ dist/
 /results/multi_track/random/
 /results/multi_track/waypoint/
 /results/multi_track/waypoint_smoke/
+# Local reruns of the presentation experiments
+/results/reproduction/

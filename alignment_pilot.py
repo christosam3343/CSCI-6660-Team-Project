@@ -189,13 +189,13 @@ def save_csv(path, rows):
         writer.writerows(rows)
 
 
-def train_alignment():
+def train_alignment(output_dir=OUTPUT):
 
-    if OUTPUT.exists():
+    if output_dir.exists():
 
-        raise FileExistsError(f"{OUTPUT} already exists. Previous results protected.")
+        raise FileExistsError(f"{output_dir} already exists. Previous results protected.")
 
-    OUTPUT.mkdir(parents=True)
+    output_dir.mkdir(parents=True)
 
     agent = AlignmentAgent()
 
@@ -238,7 +238,7 @@ def train_alignment():
         "bin_edges": agent.bin_edges,
     }
 
-    with (OUTPUT / "config.json").open("w", encoding="utf-8") as file:
+    with (output_dir / "config.json").open("w", encoding="utf-8") as file:
 
         json.dump(configuration, file, indent=4)
 
@@ -338,7 +338,7 @@ def train_alignment():
 
                         best_score = score
 
-                        agent.save(OUTPUT / "best_model.npz")
+                        agent.save(output_dir / "best_model.npz")
 
                         print("New best frozen model:", f"{result['coverage']:.2%}")
 
@@ -350,7 +350,7 @@ def train_alignment():
 
                         next_checkpoint += CHECKPOINT_INTERVAL
 
-                    save_csv(OUTPUT / "checkpoint_evaluation.csv", checkpoints)
+                    save_csv(output_dir / "checkpoint_evaluation.csv", checkpoints)
 
             row = {
                 "episode": episode,
@@ -396,15 +396,15 @@ def train_alignment():
                     "actions": actions,
                 }
 
-                with (OUTPUT / "best_training_replay.json").open(
+                with (output_dir / "best_training_replay.json").open(
                     "w", encoding="utf-8"
                 ) as file:
 
                     json.dump(best_recording, file)
 
-        agent.save(OUTPUT / "final_model.npz")
+        agent.save(output_dir / "final_model.npz")
 
-        save_csv(OUTPUT / "training.csv", training_rows)
+        save_csv(output_dir / "training.csv", training_rows)
 
     finally:
 
@@ -435,7 +435,7 @@ def train_alignment():
 
     print("Best training coverage:", f"{best_recording['coverage']:.2%}")
 
-    print("Saved results:", OUTPUT)
+    print("Saved results:", output_dir)
 
 
 def check():
@@ -497,6 +497,8 @@ def main():
 
     mode.add_argument("--train", action="store_true")
 
+    parser.add_argument("--output-dir", type=Path, default=OUTPUT,
+                        help="New directory for training results")
     args = parser.parse_args()
 
     if args.check:
@@ -507,7 +509,7 @@ def main():
 
         check()
 
-        train_alignment()
+        train_alignment(args.output_dir)
 
 
 if __name__ == "__main__":

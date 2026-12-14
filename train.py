@@ -1,4 +1,3 @@
-from environment.racing_env import RacingEnv
 from reward_shaping import RewardShaper
 
 import csv

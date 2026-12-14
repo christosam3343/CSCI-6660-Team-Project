@@ -86,11 +86,38 @@ def evaluate_suite(
     return all_rows, summaries
 
 
+def compare_final(output_dir, seeds=TRACK_SEEDS, episodes_per_track=EPISODES_PER_TRACK):
+    """Evaluate the two presentation checkpoints and the waypoint baseline."""
+    from alignment_pilot import AlignmentAgent as Tabular, OUTPUT
+    from approx_alignment import AlignmentAgent as Approximate, OUT
+
+    def tabular():
+        agent = Tabular()
+        agent.load(OUTPUT / "best_model.npz")
+        return agent
+
+    def approximate():
+        agent = Approximate()
+        agent.load(OUT / "best_model.npy")
+        return agent
+
+    controllers = [
+        ("waypoint_final", WaypointBaseline),
+        ("tabular_alignment_final", tabular),
+        ("approx_alignment_final", approximate),
+    ]
+    for name, factory in controllers:
+        evaluate_suite(factory, name, Path(output_dir) / name,
+                       seeds=seeds, episodes_per_track=episodes_per_track)
+
+
 def main():
 
     parser = argparse.ArgumentParser(description="Multi-track racing evaluation")
 
-    parser.add_argument("--agent", required=True)
+    parser.add_argument("--agent", required=True,
+                        help="comparison, waypoint, random, or module:ClassName")
+    parser.add_argument("--output-dir", type=Path, help="Parent directory for CSV results")
 
     parser.add_argument("--name")
 
@@ -103,6 +130,13 @@ def main():
     parser.add_argument("--episodes-per-track", type=int, default=EPISODES_PER_TRACK)
 
     args = parser.parse_args()
+
+    if args.agent == "comparison":
+        if args.model or args.name or args.agent_kwargs != "{}":
+            parser.error("comparison uses the three fixed controllers")
+        compare_final(args.output_dir or Path("results/reproduction"),
+                      args.seeds, args.episodes_per_track)
+        return
 
     kwargs = json.loads(args.agent_kwargs)
 
@@ -156,7 +190,7 @@ def main():
     evaluate_suite(
         factory,
         name,
-        Path("results") / "multi_track" / name,
+        (args.output_dir or Path("results/multi_track")) / name,
         seeds=args.seeds,
         episodes_per_track=args.episodes_per_track,
     )

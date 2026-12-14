@@ -43,16 +43,6 @@ FINISH_LINE_ROWS = 2
 FINISH_LINE_COLUMNS = 8
 FINISH_LINE_WIDTH_SCALE = 1.10
 
-# Smaller padding = more zoomed in
-TRACK_PADDING = 18
-
-# Extra zoom for a closer overall view
-ZOOM_MULTIPLIER = 1.01
-
-# Visual-only scaling (does NOT change physics)
-ROAD_VISUAL_SCALE = 1.10
-CAR_VISUAL_SCALE = 1.45
-
 # Reinforcement learning state settings
 STATE_FEATURE_NAMES = (
     "speed",
