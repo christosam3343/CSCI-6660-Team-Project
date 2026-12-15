@@ -1,379 +1,219 @@
 # Reinforcement Learning with Autonomous Track Racing
 
-**Course:** CSCI 6660 – Artificial Intelligence  
-**Instructor:** Dr. Vahid Behzadan  
-**Team:** Shlok Gandhi and Christo Thomas  
-**Institution:** University of New Haven
+**CSCI 6660 · Artificial Intelligence · University of New Haven**<br>
+**Team Members: Christo Thomas and Shlok Gandhi**<br>
+**Instructor: Dr. Vahid Behzadan**
 
-## Overview
+- [Video Demonstration](https://youtu.be/95wYOQ01Ehs)
+- [Presentation Slides](slides/Autonomous-Racing.pdf)
+- [Project Proposal](slides/proposal.pdf)
 
-This project compares Tabular Q-Learning and Approximate Q-Learning for autonomous driving on two-dimensional racing circuits. Both agents learn to select discrete driving actions that maximize cumulative reward while completing valid laps as quickly as possible.
+## Problem and Objectives
 
-We use Gymnasium's `CarRacing-v3` environment for vehicle physics and track generation. A shared environment wrapper extracts numerical features directly from the simulator, applies a common reward function, and records episode statistics.
+Can a car learn to finish a lap within 60 seconds without leaving the road? We trained two Q-learning agents on one circuit and evaluated them on that circuit and two unfamiliar layouts. We compared their completion rates, lap times and rewards with a hand-coded waypoint controller.
 
-A custom Pygame renderer displays the entire circuit, the car, and live racing telemetry.
+Both final agents completed all 30 runs. The waypoint controller was fastest, averaging 33.39 seconds per lap. **The video shows an earlier tabular model (V2).** We kept its checkpoint so you can reproduce the presentation and compare it with the improved model (V3).
 
-Both reinforcement learning algorithms are trained on track seed 42 and evaluated on track seeds 42, 43, and 44.
+Christo implemented tabular Q-learning and Shlok implemented approximate Q-learning. We shared integration, evaluation, repository maintenance and documentation.
 
-A random policy and a hand-coded waypoint controller provide non-learning baselines.
+## Install and Run
 
-## Project Objectives
+Use **Python 3.13 and Git**. Run the commands from the project root after cloning. The repository includes the trained models, so you can run the demos immediately after installation.
 
-- Implement and compare two reinforcement learning algorithms.
-- Evaluate autonomous driving performance.
-- Maximize valid lap completion and cumulative reward.
-- Minimize lap time, crashes, and off-track events.
-- Evaluate generalization to unseen racing circuits.
-- Compare learned policies against non-learning baselines.
-
-## Technologies
-
-- Python 3.13
-- Gymnasium (CarRacing-v3)
-- Box2D
-- Pygame
-- NumPy
-- Pandas
-- Matplotlib
-- Pytest
-
-## Installation
-
-Clone the repository:
-
-```bash
+```sh
 git clone https://github.com/christosam3343/CSCI-6660-Team-Project.git
 cd CSCI-6660-Team-Project
-```
-
-Create a virtual environment:
-
-```bash
 python -m venv .venv
 ```
 
-Activate the virtual environment on Windows:
+Activate the virtual environment:
 
-```powershell
-.\.venv\Scripts\Activate.ps1
-```
+- **Windows PowerShell:** `.\.venv\Scripts\Activate.ps1`
+- **macOS or Linux:** `source .venv/bin/activate`
 
-On macOS or Linux:
+If your system uses `python3.13`, use that command when creating the environment.
 
-```bash
-source .venv/bin/activate
-```
-
-Install the project dependencies:
-
-```bash
+```sh
 python -m pip install -r requirements.txt
+python -m pip check
 ```
 
-## Racing Environment
+### Watch a Lap
 
-The environment uses numerical observations rather than raw RGB images.
+Run one command at a time in a desktop session. Press **Esc** to close the window. The two learned agents load saved checkpoints with exploration off.
 
-### State Features
-
-| Feature | Description |
+| Controller | Command |
 |---|---|
-| Speed | Normalized vehicle speed |
-| Heading error | Difference between vehicle heading and track direction |
-| Track offset | Signed lateral displacement from the track center |
-| Curvature | Upcoming track curvature |
-| Boundary proximity | Normalized proximity to the road boundary |
+| Waypoint on track 42 | `python demo.py --agent waypoint --seed 42` |
+| Final tabular model | `python demo_tabular.py --v3` |
+| Approximate model | `python approx_alignment.py --demo` |
+| Tabular model from the video | `python demo_tabular.py --alignment` |
 
-### Action Space
+To watch recorded training actions, run `python demo_tabular.py --v3 --replay` or `python approx_alignment.py --replay`. Replays illustrate training behavior. During evaluation, both agents use frozen models, meaning their learned Q-values or feature weights remain unchanged. They continue to observe the driving environment and select actions without further learning or exploration.
 
-| Action ID | Action |
-|---:|---|
-| 0 | No action |
-| 1 | Steer right |
-| 2 | Steer left |
-| 3 | Accelerate |
-| 4 | Brake |
+### Reproduce the Comparisons
 
-### Episode Conditions
+```sh
+python evaluate_suite.py --agent final
+python evaluate_suite.py --agent comparison
+```
 
-- Physics frequency: 50 Hz
-- Maximum episode duration: 60 simulated seconds
-- Maximum episode steps: 3,000
+Each command evaluates the waypoint controller and both learning algorithms. The first uses V3 and saves results under `results/reproduction/final/`. The second uses V2 and saves results under `results/reproduction/`. Each controller gets its own `episodes.csv` and `summary.csv`. Look for the `ALL` row in each summary. Rerunning a comparison replaces its local output. The published results remain in [results/multi_track](results/multi_track/).
 
-A valid lap requires:
+For a quick check, run:
 
-- 100% track coverage
-- Zero off-track events
-- Forward contact between the car's leading body point and the finish line
+```sh
+python evaluate_suite.py --agent final --episodes-per-track 1 --output-dir results/reproduction/quick
+```
 
-Episodes may also terminate due to a crash, excessive off-track displacement, or timeout.
+## How the Car Learns
 
-## Agents
+Our [environment wrapper](environment/racing_env.py) uses Gymnasium’s CarRacing-v3 simulator and Box2D physics. It reports speed, heading error, lateral offset, road curvature and boundary proximity. The learned controllers combine heading, offset, curvature and the change in offset into an alignment error. Each decision selects one of five actions — coast, steer right, steer left, accelerate or brake. Both learners hold each action for up to three simulation steps.
 
-| Agent | Approach |
-|---|---|
-| Random baseline | Random discrete action selection |
-| Waypoint baseline | Hand-coded waypoint-following controller |
-| Tabular Q-Learning | Discretized states and a learned Q-table |
-| Approximate Q-Learning | Feature-based approximation of action values |
+- **[Waypoint controller](agents/waypoint_baseline.py)** looks ahead along the track, corrects steering toward a waypoint and reduces target speed on bends. It uses track geometry directly and requires no training.
+- **[Tabular Q-learning](alignment_pilot.py)** uses the [Q-table update](agents/q_learning.py) to revise the value of the chosen action using discounted rewards and the best estimated next action value. V2 used 675 states. V3 groups speed and alignment into five bands each, giving 25 states and 125 action values. Similar situations now share a table row.
+- **[Approximate Q-learning](approx_alignment.py)** uses six active features per decision, including speed with alignment and speed with curvature. The [linear agent](agents/approximate_q_learning.py) estimates each action value with a weighted sum. It updates the chosen action’s weights using the prediction error, which also affects other states that share those features.
 
-The waypoint controller uses upcoming track waypoints, steering corrections, and speed control to navigate the circuit without reinforcement learning.
+The [shared reward](environment/rewards.py) rewards newly visited track tiles and a valid finish. It charges for elapsed time, penalizes leaving the road and applies a crash penalty. During training we added feedback for alignment, corner speed and inactivity. Evaluation uses only the shared reward.
 
-## Experimental Protocol
+## Training and Checkpoint Selection
 
-### Training
+Both final training runs used track 42, training seed 123 and a learning rate of 0.15. Both agents used an epsilon-greedy exploration strategy during training, gradually reducing exploration as learning progressed. During evaluation, exploration was disabled (ε = 0), and each agent selected the action with the highest estimated Q-value.  We selected checkpoints on track 42 by valid lap first, then coverage, then reward.
 
-Both reinforcement learning agents are trained on track seed 42 using an identical environment interaction budget.
-
-The agents share:
-
-- Five numerical state features
-- Five discrete driving actions
-- The same reward function
-- The same vehicle physics
-- The same episode termination conditions
-- The same training interaction budget
-- A maximum episode duration of 60 simulated seconds
-
-Algorithm-specific learning parameters may differ.
-
-#### Training Configuration
-
-| Parameter | Value |
-|---|---|
-| Training track seed | 42 |
-| Training random seed | 123 |
-| Training interaction budget per agent | 1,000,000 steps |
-| Initial epsilon | 1.0 |
-| Final epsilon | 0.05 |
-| Epsilon decay | Linear over the first 80% of training |
-| Discount factor | 0.99 |
-| Default learning rate | 0.1 |
-| Maximum episode steps | 3,000 |
-| Training mode | Headless |
-| Evaluation epsilon | 0.0 |
-
-The training interaction budget is identical for both
-reinforcement learning agents. Algorithm-specific
-learning parameters and state representations may differ.
-
-Track seeds 43 and 44 are reserved for evaluating
-generalization and are not used for reinforcement
-learning training or hyperparameter tuning.
-
-
-### Evaluation
-
-All four agents are evaluated on track seeds 42, 43, and 44, with 10 episodes per track.
-
-| Track seed | Purpose |
-|---:|---|
-| 42 | Training-track evaluation |
-| 43 | Unseen-track evaluation |
-| 44 | Unseen-track evaluation |
-
-Seeds 43 and 44 are excluded from reinforcement learning training and hyperparameter tuning.
-
-Learning is disabled during evaluation, and trained agents use epsilon = 0.
-
-Each agent is evaluated over 30 episodes, resulting in 120 evaluation episodes across all four agents.
-
-### Evaluation Metrics
-
-- Completed laps
-- Valid lap rate
-- Mean valid lap time
-- Best valid lap time
-- Mean cumulative reward
-- Mean track completion
-- Off-track rate
-- Mean off-track events
-- Crash rate
-- Timeout rate
-- Simulation time
-- Execution time
-
-## Baseline Results
-
-The following results were collected using the finalized racing environment and finish-line detection logic.
-
-| Metric | Random | Waypoint |
-|---|---:|---:|
-| Episodes | 30 | 30 |
-| Completed laps | 0 | 30 |
-| Valid laps | 0 | 30 |
-| Valid lap rate | 0% | 100% |
-| Mean valid lap time | N/A | 33.39s |
-| Best valid lap time | N/A | 30.48s |
-| Mean reward | -38.00 | 87.66 |
-| Mean track completion | 8.32% | 100% |
-| Off-track rate | 76.67% | 0% |
-| Crash rate | 70% | 0% |
-| Timeout rate | 30% | 0% |
-| Mean off-track events | 0.77 | 0 |
-| Mean execution time | 1.72s | 1.75s |
-| Total execution time | 51.71s | 52.41s |
-
-### Waypoint Performance by Track
-
-| Track seed | Valid laps | Mean lap time | Mean reward |
+| Model | Training steps | Discount factor | Selected step |
 |---|---:|---:|---:|
-| 42 | 10/10 | 30.48s | 89.05 |
-| 43 | 10/10 | 32.22s | 88.23 |
-| 44 | 10/10 | 37.46s | 85.70 |
+| Tabular V3 | 75,000 | 0.95 | 70,002 |
+| Approximate | 100,000 | 0.99 | 85,000 |
 
-### Random Baseline Performance by Track
+To train from scratch, use new output folders each time. The training scripts protect existing results. These commands leave the bundled demo checkpoints in place.
 
-| Track seed | Valid laps | Mean coverage | Mean reward |
-|---|---:|---:|---:|
-| 42 | 0/10 | 11.84% | -32.69 |
-| 43 | 0/10 | 7.03% | -40.10 |
-| 44 | 0/10 | 6.10% | -41.20 |
+```sh
+python alignment_pilot.py --train --v3 --output-dir results/reproduction/train_v3
+python approx_alignment.py --train --output-dir results/reproduction/train_approx
+```
 
-The waypoint controller is deterministic. Repeated evaluations on the same track produce identical driving outcomes. Therefore, the 30 waypoint evaluation episodes represent three distinct track layouts rather than 30 independent layouts.
+## Testing and Verification
 
-Final baseline results are stored in:
+The project includes automated tests and verification commands to
+confirm that the trained agents reproduce their saved results.
 
-- `results/multi_track/random_final/`
-- `results/multi_track/waypoint_final/`
+### Verify Tabular Q-Learning
 
-## Performance Optimization
+```sh
+python demo_tabular.py --v3 --check
+```
 
-The environment skips unused RGB pixel observations during headless training and evaluation.
+### Verify Approximate Q-Learning
 
-The optimization reduces computational overhead while preserving the numerical observations, vehicle physics, rewards, and episode outcomes.
+```sh
+python approx_alignment.py --verify
+```
 
-A performance consistency test measured the following results:
+### Expected Results
 
-| Metric | Original | Optimized |
+The following results correspond to the best saved models evaluated
+on track seed 42 with exploration disabled.
+
+| Metric | Tabular Q-Learning | Approximate Q-Learning |
 |---|---:|---:|
-| Benchmark execution time | 11.21s | 0.59s |
-| Environment steps per second | 89.22 | 1703.02 |
+| Simulation steps | 1,775 | 1,574 |
+| Track coverage | 100% | 100% |
+| Lap time | 35.50 s | 31.48 s |
+| Total reward | +86.54 | +88.55 |
+| Off-track events | 0 | 0 |
+| Valid lap | Yes | Yes |
 
-The measured benchmark improvement was approximately 19.09x.
+Both verification commands run without opening the visualization window.
 
-A separate 30-episode random baseline evaluation measured:
+### Run Automated Tests
 
-| Metric | Original | Optimized |
+```sh
+python -m pytest tests/ -q
+```
+
+The project includes 203 automated tests covering the racing
+environment, state features, reward calculations, learning algorithms,
+training procedures and evaluation framework.
+
+All 203 tests passed during final integration testing on both
+team members' computers.
+
+## Results
+
+Each controller ran ten times on each of three fixed layouts. Track 42 was used for training and checkpoint selection. Tracks 43 and 44 were held out of training. A valid lap required full coverage, a forward finish-line crossing and zero off-track events within 3,000 simulation steps (60 seconds at 50 Hz). Lap times below are simulation seconds, independent of computer speed.
+
+| Final controller | Track 42 | Track 43 | Track 44 | Mean lap time | Valid laps | Mean reward |
+|---|---:|---:|---:|---:|---:|---:|
+| [Waypoint](results/multi_track/waypoint_final/summary.csv) | 30.48 | 32.22 | 37.46 | 33.39 | 30/30 | +87.66 |
+| [Tabular V3](results/multi_track/tabular_v3/summary.csv) | 35.50 | 37.70 | 43.18 | 38.79 | 30/30 | +84.96 |
+| [Approximate](results/multi_track/approx_alignment_final/summary.csv) | 31.48 | 35.00 | 40.12 | 35.53 | 30/30 | +86.59 |
+
+All three controllers achieved 100% mean coverage with zero crashes, timeouts or off-track events. Approximate Q-learning averaged 3.26 seconds faster than tabular V3 and 2.14 seconds slower than the waypoint baseline.
+
+### What Changed After the Presentation
+
+The [original tabular model](docs/tabular_results.md) struggled to navigate the first sharp bend, achieving only 13.78% coverage on track 42 despite one million training steps.
+
+The [V2 model demonstrated in the presentation](results/multi_track/tabular_alignment_final/summary.csv) improved considerably, reaching 96.11% coverage on track 42 before timing out. However, coverage dropped to 57.76% and 14.61% on unseen tracks 43 and 44, respectively. Across all three tracks, it averaged 56.16% coverage with zero valid laps in 30 evaluations.
+
+Following the presentation, we continued improving Tabular Q-learning by reducing the state space from 675 to 25 states, strengthening alignment and speed-related reward shaping, and reducing the discount factor from 0.99 to 0.95. Reducing the number of discrete states allowed the agent to reuse learned action values across similar driving situations, potentially reducing the amount of experience required to learn effective driving behavior.
+
+The improved [V3 model](results/multi_track/tabular_v3/summary.csv) achieved 100% track coverage across all three tracks, completing 30 out of 30 valid laps with zero crashes, zero timeouts and zero off-track events. It achieved a mean lap time of 38.79 seconds and a mean reward of +84.96.
+
+| Metric | V2 (Presentation) | V3 (Final) |
 |---|---:|---:|
-| Total execution time | 938.18s | 50.62s |
-| Mean execution time | 31.27s | 1.69s |
+| Training steps | 100,000 | 75,000 |
+| Track 42 coverage | 96.11% | 100% |
+| Track 43 coverage | 57.76% | 100% |
+| Track 44 coverage | 14.61% | 100% |
+| Mean coverage | 56.16% | 100% |
+| Valid laps | 0/30 | 30/30 |
+| Mean reward | +25.92 | +84.96 |
+| Crashes | 10 | 0 |
+| Timeouts | 20 | 0 |
 
-All non-execution-time results were verified to be identical before and after optimization in that experiment.
+The [best checkpoint](results/q_learning_alignment_v3/checkpoint_evaluation.csv)
+was obtained at step 70,002, achieving 100% coverage. However, the
+final checkpoint at step 75,000 achieved only 65.02% coverage before
+crashing. This highlights the importance of evaluating intermediate
+checkpoints throughout training.
 
-These measurements are hardware-dependent.
 
-## Visualization
+### Limitations
 
-The custom Pygame renderer provides:
+Although both reinforcement learning agents achieved 100% track
+coverage across all three evaluated tracks, several limitations remain.
 
-- Full-track overhead view
-- Manual and autonomous driving modes
-- Multiple track layouts
-- Automatic camera scaling
-- Dedicated telemetry sidebar
-- Color-coded driving actions
-- Live reward and track coverage
-- Numerical state feature visualization
-- Finish-line contact visualization
-- Episode status indicators
+**Limited track diversity:** Both agents were trained on a single
+track and evaluated on only two unseen layouts. Additional testing
+is required to assess performance across more complex circuits.
 
-### Manual Driving
+**Training stability:** The tabular agent's performance fluctuated
+during training, making checkpoint selection important for
+preserving the best-performing model.
 
-```bash
-python demo.py
-```
+**Training budget:** The final agents were trained using different
+numbers of interactions, which limits direct comparisons of
+learning efficiency.
 
-| Key | Action |
-|---|---|
-| Up arrow | Accelerate |
-| Down arrow | Brake |
-| Left arrow | Steer left |
-| Right arrow | Steer right |
-| R | Reset |
-| ESC | Exit |
+**Evaluation diversity:** With exploration disabled, repeated runs
+produced identical results on each track. This demonstrates
+repeatability, although performance across different training
+seeds remains unexplored.
 
-### Autonomous Waypoint Driving
+**Lap time:** Both agents successfully completed every evaluated
+lap, but the hand-coded waypoint controller remained faster.
 
-```bash
-python demo.py --agent waypoint --seed 42
-```
+## Future Improvements
 
-Additional tracks:
+- Train and evaluate both agents on a wider variety of track layouts.
+- Experiment with additional state representations and reward functions.
+- Improve cornering efficiency and reduce overall lap times.
+- Evaluate training stability using multiple random seeds.
+- Compare both algorithms under identical training budgets.
 
-```bash
-python demo.py --agent waypoint --seed 43
-python demo.py --agent waypoint --seed 44
-```
+## Credits
 
-## Running Baseline Evaluations
+[Gymnasium](https://github.com/Farama-Foundation/Gymnasium) provides CarRacing-v3 and track generation. [Box2D](https://github.com/pybox2d/pybox2d) provides vehicle physics. We use [NumPy](https://numpy.org/) for numerical computation, [Pygame](https://www.pygame.org/) for visualization and [pytest](https://pytest.org/) for testing. The [dependency list](requirements.txt) also includes [pandas](https://pandas.pydata.org/) and [Matplotlib](https://matplotlib.org/). The simulator generates the driving observations and tracks. No external training dataset is required.
 
-### Random Baseline
-
-```bash
-python evaluate_suite.py --agent random --seeds 42 43 44 --episodes-per-track 10 --name random_final
-```
-
-### Waypoint Baseline
-
-```bash
-python evaluate_suite.py --agent waypoint --seeds 42 43 44 --episodes-per-track 10 --name waypoint_final
-```
-
-Evaluation results are exported as CSV files containing episode-level statistics and aggregate summaries.
-
-## Automated Testing
-
-Run the complete test suite:
-
-```bash
-python -m pytest tests/ -v
-```
-
-The shared environment currently passes 49 automated tests.
-
-Tests cover:
-
-- Environment initialization and reset
-- Track consistency
-- Numerical state features
-- Reward calculations
-- Episode termination
-- Off-track limits
-- Training framework
-- Evaluation framework
-- Performance optimization
-- Multi-track evaluation
-- Waypoint controller
-- Finish-line contact detection
-
-## Project Structure
-
-```text
-CSCI-6660-Team-Project/
-├── agents/
-│   ├── base_agent.py
-│   ├── q_learning.py
-│   ├── approximate_q_learning.py
-│   └── waypoint_baseline.py
-├── environment/
-│   ├── racing_env.py
-│   ├── renderer.py
-│   ├── rewards.py
-│   ├── state_features.py
-│   └── track.py
-├── docs/
-├── models/
-├── results/
-├── slides/
-├── tests/
-├── config.py
-├── demo.py
-├── evaluate.py
-├── evaluate_suite.py
-├── train.py
-├── smoke_test.py
-├── requirements.txt
-├── requirements-lock.txt
-└── README.md
-```
+We used OpenAI’s ChatGPT for coding assistance, debugging, training experiments and documentation. We ran the saved models and checked their results on both team members’ computers
