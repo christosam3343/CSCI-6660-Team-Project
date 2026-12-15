@@ -20,21 +20,38 @@ Christo implemented tabular Q-learning and Shlok implemented approximate Q-learn
 
 Use **Python 3.13 and Git**. Run the commands from the project root after cloning. The repository includes the trained models, so you can run the demos immediately after installation.
 
+### Windows
+
 ```sh
 git clone https://github.com/christosam3343/CSCI-6660-Team-Project.git
 cd CSCI-6660-Team-Project
-python -m venv .venv
+py -3.13 -m venv .venv
 ```
 
-Activate the virtual environment:
+### macOS
 
-- **Windows PowerShell:** `.\.venv\Scripts\Activate.ps1`
-- **macOS or Linux:** `source .venv/bin/activate`
+Install **Python 3.13** from the [official Python website](https://www.python.org/downloads/macos/) before proceeding.
+
+```sh
+git clone https://github.com/christosam3343/CSCI-6660-Team-Project.git
+cd CSCI-6660-Team-Project
+python3 -m venv .venv
+```
+
+### Activate the virtual environment:
+
+- **Windows PowerShell:**  
+`.\.venv\Scripts\Activate.ps1`
+- **macOS or Linux:**  
+`source .venv/bin/activate`
 
 If your system uses `python3.13`, use that command when creating the environment.
 
 ```sh
 python -m pip install -r requirements.txt
+```
+
+```sh
 python -m pip check
 ```
 
